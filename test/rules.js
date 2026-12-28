@@ -11,7 +11,7 @@ export default async function run(log) {
   const ann = as("ann", "ann@example.com"), bob = as("bob", "bob@example.com"), anon = env.unauthenticatedContext().firestore();
   const own = as("own", "Owner@example.com"), fake = as("fake", "owner@example.com", false);
   const id = "a".repeat(32), id2 = "b".repeat(32), id3 = "c".repeat(32), tok = "t".repeat(26), del = createHash("sha256").update(tok).digest("hex");
-  const key = { by: "ann", byName: "Ann", code: "482913", key: "k".repeat(44), tok, to: "Bob", photos: 0, at: 1 }, nobody = { ...key, by: null, byName: "" };
+  const key = { by: "ann", byName: "Ann", code: "Purple tigers!", key: "k".repeat(44), tok, to: "Bob", photos: 0, at: 1 }, nobody = { ...key, by: null, byName: "" };
   const letter = (size = 10) => ({ v: 2, iv: "i".repeat(16), del, d: Bytes.fromUint8Array(new Uint8Array(size)) });
   const write = (db, id, k = key, size) => { const b = writeBatch(db); b.set(doc(db, "keys", id), k); b.set(doc(db, "letters", id), letter(size)); return b.commit(); };
   const wipe = (db, id, t = tok) => { const b = writeBatch(db); for (const c of ["letters", "keys"]) b.set(doc(db, c, id), { gone: true, tok: t }); return b.commit(); };
@@ -26,7 +26,8 @@ export default async function run(log) {
     ["an oversized letter is refused", () => assertFails(write(anon, id3, nobody, 1000001))],
     ["a letter needs its key", () => assertFails(setDoc(doc(anon, "letters", id3), letter()))],
     ["and a key needs its letter", () => assertFails(setDoc(doc(anon, "keys", id3), nobody))],
-    ["a code must be 6 numbers", () => assertFails(write(anon, id3, { ...nobody, code: "12a456" }))],
+    ["a secret word can't be too short", () => assertFails(write(anon, id3, { ...nobody, code: "ab" }))],
+    ["or too long", () => assertFails(write(anon, id3, { ...nobody, code: "a".repeat(81) }))],
     ["nobody can overwrite a letter", () => assertFails(write(anon, id, nobody))],
     ["even its writer can't change a locked letter", () => assertFails(setDoc(doc(ann, "letters", id), letter()))],
     ["a letter can be fetched by its exact place", () => assertSucceeds(getDoc(doc(anon, "letters", id)))],

@@ -17,11 +17,11 @@ The same file is also a website. Put it on any web host and it works the same wa
 2. In **Settings > Pages**, under **Build and deployment**, choose **Deploy from a branch**, then the branch `main` and the folder `/docs`, and press **Save**.
 3. After a minute or two the site's address appears at the top of that page. New pushes go online by themselves.
 
-## Codes or letter files
+## Secret words or letter files
 
 | | Before the Firebase setup | After it |
 | --- | --- | --- |
-| You give people | a locked letter file | a 6-number code |
+| You give people | a locked letter file | a secret word or sentence they made up |
 | They open it | by opening the file, or from **Open letter** | from **Open letter** on any device |
 | Letters are saved | in your browser | online, with a copy in your browser |
 
@@ -34,9 +34,9 @@ Both need the PIN. Neither needs an account.
 - `api/helper.js` is the letter helper's server side. It keeps your Claude key secret.
 - `firestore.rules` decides who can read and write what in the database.
 
-## Turn on 6-number codes
+## Turn on secret words
 
-Codes need a small online database. [Firebase](https://console.firebase.google.com) has a free one. Menu names may differ slightly from what's written here.
+Secret words need a small online database. [Firebase](https://console.firebase.google.com) has a free one. Menu names may differ slightly from what's written here.
 
 1. In Firebase, create a project. You can skip Google Analytics.
 2. Open **Firestore Database** and create a database in **production mode**.
@@ -64,9 +64,9 @@ The helper uses Claude Opus 5.6, which needs 30-day data retention on your Claud
 ## How private is it?
 
 - Letters are encrypted in the writer's browser. The PIN and the text are never stored.
-- With codes, the 6 numbers and the PIN together decide where a letter is stored. The numbers alone don't find it, so nobody can go through all the codes. Someone who knows a code can still try PINs, so a longer password is safer than four digits.
+- With secret words, the word and the PIN together decide where a letter is stored, so the word alone finds nothing. Someone who knows or guesses the word can still try PINs, so a longer password is safer than four digits.
 - The key to each letter is stored where only its signed-in writer and the site's owner can read it. The page tells writers that the owner can open letters. Keep that note if you change the design.
-- The code, the name in "To" and a signed-in writer's name or email are stored next to the key, unencrypted, for the same two people.
+- The secret word, the name in "To" and a signed-in writer's name or email are stored next to the key, unencrypted, for the same two people.
 - Someone who has a letter file can keep guessing its PIN, and you can't take the file back.
 - With an API key set, what people type to the helper goes to Claude. Without one, it stays on their device.
 

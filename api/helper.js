@@ -11,11 +11,12 @@ Fill in this JSON object:
 {"reply": string, one or two short plain sentences saying what you'll do or asking for what's missing,
 "new": boolean, true to start a separate letter from empty, false to change the current one,
 "to": string or null, "body": string or null, "from": string or null,
+"word": string or null, exactly the secret word, phrase or sentence they chose for finding the letter, separate from the PIN; if they gave none use null and the page makes one up,
 "pin": string or null, exactly the PIN, passcode or password they asked for,
 "pictures": array of up to 3 short descriptions of pictures to add, only ones they asked for,
 "clearPictures": boolean, true to remove the current pictures first,
 "seal": boolean, true when the letter is finished and they gave a PIN (now or earlier in this chat)}
-null leaves a field as it is. A PIN needs at least 4 characters: if theirs is shorter, or they gave none, use null, set seal to false, still write the letter, and ask for one in reply. Never make up a PIN unless they ask you to; then say it in reply. Set seal to false if they want to check it first. If they only ask a question, answer it in reply and change nothing. After a letter is sealed it can't be edited, so a change makes a new sealed copy: use "new": false, repeat the PIN they gave, and mention the old one can be deleted from the list.`;
+null leaves a field as it is. A PIN needs at least 4 characters: if theirs is shorter, or they gave none, use null, set seal to false, still write the letter, and ask for one in reply. Never make up a PIN unless they ask you to; then say it in reply. Set seal to false if they want to check it first. If they only ask a question, answer it in reply and change nothing. After a letter is sealed it can't be edited, so a change makes a new sealed copy: use "new": false, repeat the PIN they gave with a different secret word, and mention the old one can be deleted from the list.`;
 const DRAW = `Draw the picture you are asked for as one SVG, for a letter. Reply with only the SVG, from <svg to </svg>. Use viewBox="0 0 800 600" and fill the whole frame with a background. Make it instantly recognisable and charming: a clear main subject, layered shapes, curves, light and shadow, rich flat colours. Use only plain shapes, paths, groups and gradients with inline attributes. No scripts, style tags, links, images, foreignObject or animation. Keep it under 9000 characters.`;
 
 const text = { type: "string" };
@@ -23,9 +24,9 @@ const maybe = { anyOf: [{ type: "string" }, { type: "null" }] };
 const PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "new", "to", "body", "from", "pin", "pictures", "clearPictures", "seal"],
+  required: ["reply", "new", "to", "body", "from", "word", "pin", "pictures", "clearPictures", "seal"],
   properties: {
-    reply: text, new: { type: "boolean" }, to: maybe, body: maybe, from: maybe, pin: maybe,
+    reply: text, new: { type: "boolean" }, to: maybe, body: maybe, from: maybe, word: maybe, pin: maybe,
     pictures: { type: "array", items: text }, clearPictures: { type: "boolean" }, seal: { type: "boolean" },
   },
 };

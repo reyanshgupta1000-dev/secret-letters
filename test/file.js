@@ -29,7 +29,7 @@ const grab = async (p, button, name) => { const [d] = await Promise.all([p.waitF
 
 async function whole(start, tag) {
   const a = await visit(); await a.goto(start); await a.waitForSelector("#write:not([hidden])");
-  ok(tag + ": opens ready to write, no sign-in", await a.isHidden("#signb") && await a.isHidden("#codebox"));
+  ok(tag + ": opens ready to write, no sign-in", await a.isHidden("#signb") && await a.isHidden("#codebox") && await a.isHidden("#wordbox"));
   await a.fill("#to", "Maya Fernsby"); await a.fill("#body", "Bring the purple umbrella.\n<b>shh</b> </script><!-- $& "); await a.fill("#from", "Kai");
   await a.evaluate(async () => {
     const c = document.createElement("canvas"); c.width = 1400; c.height = 1400; const g = c.getContext("2d"), d = g.createImageData(1400, 1400);
@@ -49,7 +49,7 @@ async function whole(start, tag) {
   await g.click("#back"); await g.waitForSelector("#write:not([hidden])"); ok(tag + ": the reader can write their own, on a phone too", (await g.locator("#list li").count()) === 0 && await g.evaluate(() => document.documentElement.scrollWidth <= 390));
   if (shots) await g.screenshot({ path: `${shots}/${tag}2.png` });
 
-  const k = await visit(); await k.goto(start); await k.click('nav a[data-view="open"]'); ok(tag + ": no code box without online storage", await k.isHidden("#codein")); await k.setInputFiles("#lfile", fileURLToPath(letter)); await k.fill("#rpin", "4821"); await k.click("#openb"); await k.waitForSelector("#read:not([hidden])"); ok(tag + ": Open letter takes a letter file", (await k.innerText("#obody")).includes("purple umbrella"));
+  const k = await visit(); await k.goto(start); await k.click('nav a[data-view="open"]'); ok(tag + ": no secret word box without online storage", await k.isHidden("#codein")); await k.setInputFiles("#lfile", fileURLToPath(letter)); await k.fill("#rpin", "4821"); await k.click("#openb"); await k.waitForSelector("#read:not([hidden])"); ok(tag + ": Open letter takes a letter file", (await k.innerText("#obody")).includes("purple umbrella"));
 
   await a.reload(); await a.click('nav a[data-view="mine"]'); await a.waitForSelector("#list li"); await a.click("#list li button"); await a.waitForSelector("#read:not([hidden])"); ok(tag + ": saved letters are there after a reload", (await a.innerText("#oto")) === "To Maya Fernsby"); await a.click("#back");
   const [again] = await grab(a, a.locator("#list li button", { hasText: "Get file" }), tag + "-again.html"); ok(tag + ": the file can be saved again later", (await readFile(fileURLToPath(again), "utf8")) === raw);

@@ -44,12 +44,8 @@ header :focus-visible,footer :focus-visible,.top :focus-visible{outline-color:#f
 /* the code */
 #codebox{background:var(--deep);color:#fff;border-radius:20px;padding:28px 20px;text-align:center}
 .over{margin:0;font-weight:600}
-#code{display:block;font-size:clamp(52px,14vw,104px);line-height:1.1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:6px 0 18px;user-select:all}
-.digits{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-.digits span{display:grid;place-items:center;height:clamp(58px,16vw,76px);border-radius:14px;background:var(--field);font-size:clamp(28px,8vw,42px);font-weight:800;font-variant-numeric:tabular-nums}
-.digits{grid-template-columns:repeat(3,minmax(0,1fr)) 4px repeat(3,minmax(0,1fr))}.digits span:nth-of-type(4){grid-column:5}
-.digits input{position:absolute;inset:0;height:100%;opacity:0;cursor:text;z-index:1}
-.digits input:focus~span.next{outline:3px solid var(--accent)}
+#code{display:block;font-size:clamp(44px,10vw,80px);line-height:1.1;font-weight:800;letter-spacing:-.02em;margin:10px 0 20px;user-select:all;overflow-wrap:anywhere;text-wrap:balance}#code.long{font-size:clamp(28px,6vw,46px)}
+.big{min-height:64px;font-size:20px;font-weight:600}
 #filein{border-top:1px solid var(--line);margin-top:24px;padding-top:12px}#filein.only{border:0;margin:0;padding:0}
 /* reading */
 #opened:focus{outline:none}.words{white-space:pre-wrap;overflow-wrap:anywhere;font-size:19px;line-height:1.65;margin:16px 0}

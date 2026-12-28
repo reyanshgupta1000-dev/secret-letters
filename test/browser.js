@@ -50,33 +50,36 @@ export default async function run(log) {
       f.files = t.files; f.dispatchEvent(new Event("change"));
     });
     await a.waitForFunction(() => document.querySelectorAll("#pics img").length === 3); if (shots) await a.screenshot({ path: shots + "/s0.png" });
+    await a.click("#seal"); await has(a, "wmsg", /secret word/); await a.fill("#word", "Purple tigers eat pancakes!");
     await a.click("#seal"); await a.waitForSelector("#done:not([hidden])"); await a.waitForSelector("#list li", { state: "attached" });
     const code = await a.innerText("#code"); if (shots) { await a.waitForTimeout(400); await a.screenshot({ path: shots + "/s1.png" }); }
-    ok("locking gives a 6-number code, no account and no file", /^\d{3} \d{3}$/.test(code) && await a.isHidden("#getfile"));
+    ok("locking shows the secret sentence, no account and no file", code === "Purple tigers eat pancakes!" && await a.isHidden("#getfile"));
     const base = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${process.env.GCLOUD_PROJECT}/databases/(default)/documents/`, asAdmin = { headers: { authorization: "Bearer owner" } };
     const kept = JSON.stringify([await (await fetch(base + "keys", asAdmin)).json(), await (await fetch(base + "letters", asAdmin)).json()]);
     ok("neither the PIN nor the text is stored", !/"4821"|purple umbrella/.test(kept) && kept.includes("Maya Fernsby"));
 
     const read = async (p, c, pin) => { await p.fill("#rcode", c); await p.fill("#rpin", pin); await p.click("#openb"); };
     const g = await visit({ width: 390, height: 800 }); await g.goto(URL0); await g.click('nav a[data-view="open"]');
-    await g.click("#openb"); await has(g, "rmsg", /all 6 numbers/); await g.locator("#rcode").pressSequentially(code.replace(" ", "")); ok("typing 6 numbers moves on to the PIN", await g.evaluate(() => document.activeElement.id === "rpin")); if (shots) await g.screenshot({ path: shots + "/s2.png" });
-    await read(g, code, "0000"); await has(g, "rmsg", /No letter matches/); await read(g, code === "111 111" ? "222222" : "111111", "4821"); await g.waitForTimeout(200); await has(g, "rmsg", /No letter matches/); ok("a wrong PIN or code shows nothing", await g.isHidden("#read"));
-    await read(g, code, "4821"); await g.waitForSelector("#read:not([hidden])");
-    ok("another device opens it with the code and PIN", (await g.innerText("#obody")).includes("<b>shh</b>") && await g.evaluate(async () => { const i = [...document.querySelectorAll("#opics img")]; await Promise.all(i.map((x) => x.decode())); return i.length === 3 && i.every((x) => x.naturalWidth >= 300); }));
+    await g.click("#openb"); await has(g, "rmsg", /secret word or sentence/); await g.fill("#rcode", code); if (shots) await g.screenshot({ path: shots + "/s2.png" });
+    await read(g, code, "0000"); await has(g, "rmsg", /No letter matches/); await read(g, "purple tigers", "4821"); await g.waitForTimeout(200); await has(g, "rmsg", /No letter matches/); ok("a wrong PIN or word shows nothing", await g.isHidden("#read"));
+    await read(g, " purple TIGERS eat  pancakes", "4821"); await g.waitForSelector("#read:not([hidden])");
+    ok("another device opens it, whatever the capitals and spaces", (await g.innerText("#obody")).includes("<b>shh</b>") && await g.evaluate(async () => { const i = [...document.querySelectorAll("#opics img")]; await Promise.all(i.map((x) => x.decode())); return i.length === 3 && i.every((x) => x.naturalWidth >= 300); }));
     if (shots) await g.screenshot({ path: shots + "/s3.png" });
     for (const v of ["write", "open", "mine"]) { await g.evaluate((v) => { location.hash = v; }, v); await g.waitForSelector(`#${v}:not([hidden])`); ok(v + " fits a phone", await g.evaluate(() => document.documentElement.scrollWidth <= 390)); }
 
+    await g.evaluate(() => { location.hash = "write"; }); await g.waitForSelector("#write:not([hidden])"); await g.fill("#body", "someone else"); await g.fill("#word", "purple tigers eat pancakes"); await g.fill("#pin", "4821"); await g.click("#seal");
+    await has(g, "wmsg", /already been used/); await g.fill("#pin", "9999"); await g.click("#seal"); await g.waitForSelector("#done:not([hidden])"); ok("a word and PIN can't be used twice, but another PIN is fine", true);
     const dir = await mkdtemp(tmpdir() + "/letters-"), file = dir + "/Secret letters.html"; await writeFile(file, await withCodes());
-    const f = await visit(); await f.goto(pathToFileURL(file).href + "#open"); await read(f, code, "4821"); await f.waitForSelector("#read:not([hidden])"); ok("the downloaded HTML file opens codes too", (await f.innerText("#obody")).includes("purple umbrella")); await rm(dir, { recursive: true });
+    const f = await visit(); await f.goto(pathToFileURL(file).href + "#open"); await read(f, code, "4821"); await f.waitForSelector("#read:not([hidden])"); ok("the downloaded HTML file opens it too", (await f.innerText("#obody")).includes("purple umbrella")); await rm(dir, { recursive: true });
 
     await a.reload(); await a.click('nav a[data-view="mine"]'); await a.waitForSelector("#list li"); if (shots) await a.screenshot({ path: shots + "/s4.png" });
-    ok("My letters shows the code", (await a.innerText("#list")).includes(code)); await a.click("#list li button"); await a.waitForSelector("#read:not([hidden])"); ok("the writer opens it without the PIN", true); await a.click("#back");
+    ok("My letters shows the secret word", (await a.innerText("#list")).includes(code)); await a.click("#list li button"); await a.waitForSelector("#read:not([hidden])"); ok("the writer opens it without the PIN", true); await a.click("#back");
 
     await a.click('nav a[data-view="write"]'); await a.fill("#body", "a draft"); await signUp(a, "maya@example.com"); ok("a draft survives signing up", (await a.inputValue("#body")) === "a draft"); await has(a, "helpnote", /go to Claude/);
     await a.fill("#ask", "birthday letter"); await a.click("#send"); await a.waitForFunction(() => /^Drawing/.test(document.querySelector("#mouse span").textContent)); if (shots) { await a.waitForTimeout(700); await a.screenshot({ path: shots + "/s5.png" }); }
     await a.waitForFunction(() => /^Locked/.test(document.querySelector("#log").lastElementChild.textContent), null, { timeout: 20000 });
     const plan = asked.find((q) => q.output_config.format), draw = asked.find((q) => !q.output_config.format), code2 = await a.innerText("#code");
-    ok("the helper writes, draws, locks and says the code", (await a.innerText("#log p:last-child")).includes(code2) && draw.messages[0].content === "a red balloon" && plan.messages[0].content.includes("birthday letter"));
+    ok("the helper writes, draws, locks and says the secret word", code2.split(" ").length === 3 && (await a.innerText("#log p:last-child")).includes(code2) && draw.messages[0].content === "a red balloon" && plan.messages[0].content.includes("birthday letter"));
     const m = await visit(); await m.goto(URL0); await m.click("#signb"); await m.fill("#email", "maya@example.com"); await m.fill("#epass", "hunter22"); await m.click("#ein"); await m.waitForSelector("#signin", { state: "hidden" }); await m.click('nav a[data-view="mine"]'); await m.waitForSelector("#list li"); await m.click("#list li button"); await m.waitForSelector("#read:not([hidden])");
     ok("signed-in letters show up on another device", (await m.innerText("#oto")) === "To Leo");
     await a.fill("#ask", "REFUSE"); await a.click("#send"); await has(a, "log", /can't help with that one/); ok("a refusal is explained", true);
@@ -100,7 +103,7 @@ export default async function run(log) {
     ok("the owner opens someone else's letter", (await o.innerText("#obody")).includes("purple umbrella")); await o.click("#back");
 
     await a.click('nav a[data-view="mine"]'); const row = a.locator("#list li", { hasText: "To Maya" }).locator("button", { hasText: "Delete" }); await row.click(); await a.locator("#list button", { hasText: "Delete for good" }).click(); await has(a, "smsg", /deleted/);
-    await g.click('nav a[data-view="open"]'); await read(g, code, "4821"); await has(g, "rmsg", /No letter matches/); ok("a deleted letter's code stops working", true);
+    await g.click('nav a[data-view="open"]'); await read(g, code, "4821"); await has(g, "rmsg", /No letter matches/); ok("a deleted letter's secret word stops working", true);
     ok("and its contents are gone", !JSON.stringify(await (await fetch(base + "keys", asAdmin)).json()).includes("Maya Fernsby"));
     await a.click("#gear"); await a.click("#accb"); await has(a, "accb", /Sign in/); ok("signing out keeps this browser's own list", (await a.locator("#list li").count()) === 1);
     ok("no page errors " + errors.join("; "), !errors.length);

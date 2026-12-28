@@ -15,7 +15,7 @@ service cloud.firestore {
     // Deleting a letter wipes it, for whoever holds its delete token.
     function wiped() { return request.resource.data.keys().hasOnly(['gone', 'tok']) && request.resource.data.gone == true; }
 
-    // Locked letters. One can be fetched by its exact place, which takes both the code and the PIN
+    // Locked letters. One can be fetched by its exact place, which takes both the secret word and the PIN
     // to work out. Nobody can list them.
     match /letters/{id} {
       allow get: if true;
@@ -35,7 +35,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['by', 'byName', 'code', 'key', 'tok', 'to', 'photos', 'at'])
         && request.resource.data.by == (signedIn() ? request.auth.uid : null)
         && request.resource.data.to.size() <= 80 && request.resource.data.byName.size() <= 200
-        && request.resource.data.code.matches('^[0-9]{6}$') && request.resource.data.key.size() == 44
+        && request.resource.data.code is string && request.resource.data.code.size() >= 3
+        && request.resource.data.code.size() <= 80 && request.resource.data.key.size() == 44
         && request.resource.data.tok.size() == 26
         && request.resource.data.photos is int && request.resource.data.at is int
         && existsAfter(/databases/$(db)/documents/letters/$(id));

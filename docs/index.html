@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Secret letters</title>
-<meta name="description" content="Write a private letter with photos, lock it with a PIN and give someone the code.">
+<meta name="description" content="Write a private letter with photos, lock it with a PIN and give someone the secret word.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="letter-goes-here">
 <style>
@@ -54,12 +54,8 @@ header :focus-visible,footer :focus-visible,.top :focus-visible{outline-color:#f
 /* the code */
 #codebox{background:var(--deep);color:#fff;border-radius:20px;padding:28px 20px;text-align:center}
 .over{margin:0;font-weight:600}
-#code{display:block;font-size:clamp(52px,14vw,104px);line-height:1.1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:6px 0 18px;user-select:all}
-.digits{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-.digits span{display:grid;place-items:center;height:clamp(58px,16vw,76px);border-radius:14px;background:var(--field);font-size:clamp(28px,8vw,42px);font-weight:800;font-variant-numeric:tabular-nums}
-.digits{grid-template-columns:repeat(3,minmax(0,1fr)) 4px repeat(3,minmax(0,1fr))}.digits span:nth-of-type(4){grid-column:5}
-.digits input{position:absolute;inset:0;height:100%;opacity:0;cursor:text;z-index:1}
-.digits input:focus~span.next{outline:3px solid var(--accent)}
+#code{display:block;font-size:clamp(44px,10vw,80px);line-height:1.1;font-weight:800;letter-spacing:-.02em;margin:10px 0 20px;user-select:all;overflow-wrap:anywhere;text-wrap:balance}#code.long{font-size:clamp(28px,6vw,46px)}
+.big{min-height:64px;font-size:20px;font-weight:600}
 #filein{border-top:1px solid var(--line);margin-top:24px;padding-top:12px}#filein.only{border:0;margin:0;padding:0}
 /* reading */
 #opened:focus{outline:none}.words{white-space:pre-wrap;overflow-wrap:anywhere;font-size:19px;line-height:1.65;margin:16px 0}
@@ -113,12 +109,13 @@ dialog::backdrop{background:#030a1fb3}dialog h3{font-size:16px;margin:24px 0 8px
 <div class="pics" id="pics"></div>
 <label class="pick" id="pickl">Add photos<input type="file" id="files" accept="image/*" multiple aria-label="Add photos"></label>
 </div>
-<div id="sealbox"><label for="pin">Set a PIN or password</label>
+<div id="sealbox"><div id="wordbox" hidden><label for="word">Make up a secret word or sentence</label><input id="word" maxlength="80" autocapitalize="none" placeholder="Like: purple tigers eat pancakes"></div>
+<label for="pin">Set a PIN or password</label>
 <div class="pair"><input id="pin" type="password" autocomplete="new-password" maxlength="64"><button type="button" class="soft" id="eye" aria-pressed="false">Show</button></div>
 <p id="pinnote" class="note"></p>
 <button class="main" id="seal">Lock letter</button></div>
 <div id="done" hidden><h2 tabindex="-1" id="doneh">Your letter is locked</h2>
-<div id="codebox"><p class="over">Give them this code</p><output id="code"></output><button type="button" class="white" id="copy">Copy code</button></div>
+<div id="codebox"><p class="over">Give them this secret word</p><output id="code"></output><button type="button" class="white" id="copy">Copy</button></div>
 <button type="button" class="main" id="getfile">Download letter file</button>
 <p id="donenote" class="note"></p>
 <button type="button" class="soft main" id="again">Write another letter</button></div>
@@ -127,7 +124,7 @@ dialog::backdrop{background:#030a1fb3}dialog h3{font-size:16px;margin:24px 0 8px
 
 <section id="open" hidden><h1 class="center" id="openh">Open a letter</h1>
 <form id="rform" class="card slim" autocomplete="off">
-<div id="codein"><label for="rcode">6-number code</label><div class="digits"><input id="rcode" inputmode="numeric" autocomplete="off" maxlength="12"><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+<div id="codein"><label for="rcode">Secret word or sentence</label><input id="rcode" class="big" autocomplete="off" autocapitalize="none" maxlength="100"></div>
 <div id="pinin"><label for="rpin">PIN or password</label><input id="rpin" type="password" autocomplete="off" maxlength="64">
 <button class="main" id="openb">Open letter</button></div><p class="msg" id="rmsg" role="alert"></p>
 <div id="filein"><p class="note" id="filenote"></p><label class="pick">Choose a letter file<input type="file" id="lfile" accept=".html,text/html" aria-label="Choose a letter file"></label></div>
@@ -165,7 +162,7 @@ dialog::backdrop{background:#030a1fb3}dialog h3{font-size:16px;margin:24px 0 8px
 <div id="mouse" aria-hidden="true" hidden><svg viewBox="0 0 30 36"><path d="M2 2v26l7-6 5 12 6-3-5-11h10Z" fill="#0b1b3f" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg><span></span></div>
 <script type="module">
 // Secret letters. build.js puts this file, the styles, the fonts and config.js into one HTML file.
-// With Firebase settings, a locked letter is stored online and opened with a 6-number code.
+// With Firebase settings, a locked letter is stored online and opened with a secret word or sentence.
 // Without them, letters stay in this browser and are given to people as locked letter files.
 const CONFIG=null;
 
@@ -183,16 +180,16 @@ const newCode=()=>{let s="";while(s.length<26){const n=crypto.getRandomValues(ne
 const hex=u=>[...u].map(b=>b.toString(16).padStart(2,"0")).join("");
 const sha=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(t)));
 const idOf=async code=>hex((await sha("letter:"+code)).slice(0,16));
-const sixNumbers=()=>{let n;do n=crypto.getRandomValues(new Uint32Array(1))[0];while(n>=4294000000);return String(n%1000000).padStart(6,"0")};
-const spaced=c=>c.slice(0,3)+" "+c.slice(3);
+// Capitals, spaces and punctuation don't matter in a secret word or sentence.
+const plainWord=w=>(w.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu)||[]).join("");
 async function keyOf(pin,code,salt,keep=false){
   const k=await crypto.subtle.importKey("raw",enc.encode(code+":"+pin.normalize("NFKC")),"PBKDF2",false,["deriveKey"]);
   return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:ROUNDS},k,{name:"AES-GCM",length:256},keep,["encrypt","decrypt"]);
 }
-// Online letters: the 6 numbers and the PIN together give both the place a letter is stored and its
-// key. Nobody can look a letter up, even to try PINs on it, with the 6 numbers alone.
-async function placeOf(code,pin){
-  const k=await crypto.subtle.importKey("raw",enc.encode(code+":"+pin.normalize("NFKC")),"PBKDF2",false,["deriveBits"]);
+// Online letters: the secret word and the PIN together give both the place a letter is stored and its
+// key. Nobody can look a letter up, even to try PINs on it, with the word alone.
+async function placeOf(word,pin){
+  const k=await crypto.subtle.importKey("raw",enc.encode(word+":"+pin.normalize("NFKC")),"PBKDF2",false,["deriveBits"]);
   const bits=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-512",salt:enc.encode("secret-letters-v2"),iterations:ROUNDS},k,512));
   return{id:hex(bits.slice(0,16)),key:await crypto.subtle.importKey("raw",bits.slice(32),"AES-GCM",true,["encrypt","decrypt"])};
 }
@@ -241,11 +238,13 @@ const online=CONFIG&&{
       this.put("/keys/"+id,{by:user?.uid??null,byName:(user?.displayName||user?.email||"").slice(0,200),code,key,tok,to,photos,at},true)]});
   },
   async get(id){
-    const none={say:"No letter matches that code and PIN. Check both with the person who sent it.",pin:true};
+    const none={say:"No letter matches that secret word and PIN. Check both with the person who sent it.",pin:true};
     let f;try{f=(await this.call("/letters/"+id)).fields}catch(e){throw e.code==="missing"?none:e}
     if(f.gone)throw none;
     return{iv:f.iv.stringValue,data:un64(f.d.bytesValue)};
   },
+  // has this place been used, even by a letter that is now deleted?
+  used(id){return this.call("/letters/"+id).then(()=>true,()=>false)},
   // deleting wipes the contents and leaves an empty marker
   async remove({id,tok}){await this.call(":commit",{writes:[this.put("/letters/"+id,{gone:true,tok}),this.put("/keys/"+id,{gone:true,tok})]})},
 };
@@ -289,11 +288,7 @@ function route(){
   if(v==="open"&&online)$("rcode").focus();
 }
 const go=v=>{if(location.hash==="#"+v)route();else location.hash=v};
-function drawDigits(){
-  const i=$("rcode"),d=i.value.replace(/\D/g,"").slice(0,6);if(i.value!==d)i.value=d;
-  document.querySelectorAll(".digits span").forEach((s,n)=>{s.textContent=d[n]||"";s.classList.toggle("next",n===Math.min(d.length,5))});
-}
-$("rcode").oninput=()=>{drawDigits();$("rmsg").textContent="";if($("rcode").value.length===6)$("rpin").focus()};drawDigits();
+$("rcode").oninput=()=>$("rmsg").textContent="";
 
 // ---------- photos
 async function shrink(file,most=1400,quality=.8){
@@ -333,12 +328,13 @@ $("files").onchange=async e=>{
 
 // ---------- sealing
 $("eye").onclick=()=>{const s=$("pin").type==="password";$("pin").type=s?"text":"password";$("eye").textContent=s?"Hide":"Show";$("eye").setAttribute("aria-pressed",s)};
-function lock(on){busy=on;for(const e of["to","body","from","files","pin","seal"])$(e).disabled=on}
+function lock(on){busy=on;for(const e of["to","body","from","files","word","pin","seal"])$(e).disabled=on}
 $("wform").onsubmit=e=>{e.preventDefault();sealLetter()};
 async function sealLetter(){
   if(busy||!$("done").hidden)return false;
-  const pin=$("pin").value,say=t=>$("wmsg").textContent=t;
+  const pin=$("pin").value,word=$("word").value.trim().replace(/\s+/g," "),say=t=>$("wmsg").textContent=t;
   if(!$("body").value.trim()&&!pics.length){say("Write something or add a photo first.");$("body").focus();return false}
+  if(online&&plainWord(word).length<3){say("Make up a secret word or sentence with at least 3 letters or numbers.");$("word").focus();return false}
   if(pin.trim().length<4){say("Choose a PIN with at least 4 characters.");$("pin").focus();return false}
   lock(true);say("Locking…");let ok=false;
   try{
@@ -347,12 +343,11 @@ async function sealLetter(){
     const seal=async photos=>({iv:b64(iv),data:new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,pack(words,photos)))});
     if(online){
       const photos=await fit(pics);row.tok=newCode();row.online=true;
-      for(let tries=0;;tries++){
-        row.code=sixNumbers();const p=await placeOf(row.code,pin);row.id=p.id;key=p.key;
-        letter=await seal(photos);row.key=b64(new Uint8Array(await crypto.subtle.exportKey("raw",key)));
-        try{await online.save(row,letter);break}catch(e){if(tries>=2||(e.code!=="taken"&&e.code!=="refused"))throw e}
-      }
-      $("code").textContent=spaced(row.code);
+      row.code=word;const p=await placeOf(plainWord(word),pin);row.id=p.id;key=p.key;
+      letter=await seal(photos);row.key=b64(new Uint8Array(await crypto.subtle.exportKey("raw",key)));
+      try{await online.save(row,letter)}
+      catch(e){throw e.code==="taken"||(e.code==="refused"&&await online.used(row.id))?{code:"taken"}:e}
+      $("code").textContent=word;$("code").classList.toggle("long",word.length>12);
       await local.save(row,letter).catch(console.error);
     }else{
       row.code=newCode();row.id=await idOf(row.code);
@@ -363,7 +358,7 @@ async function sealLetter(){
     last={code:row.code,...letter};refresh();
     $("sealbox").hidden=true;$("done").hidden=false;$("sheet").hidden=true;$("pin").value="";say("");ok=true;$("doneh").focus();
   }catch(err){
-    console.error(err);say(err?.code==="full"?"The site has reached its limit for today. Try again tomorrow.":err?.name==="QuotaExceededError"?"This browser is out of space. Delete an old letter, then try again.":online?"The letter couldn't be saved. Check your connection and try again.":"The letter couldn't be saved. If this is a private window, open the page in a normal one.");
+    console.error(err);say(err?.code==="taken"?"That secret word and PIN have already been used together. Change one of them.":err?.code==="full"?"The site has reached its limit for today. Try again tomorrow.":err?.name==="QuotaExceededError"?"This browser is out of space. Delete an old letter, then try again.":online?"The letter couldn't be saved. Check your connection and try again.":"The letter couldn't be saved. If this is a private window, open the page in a normal one.");
   }
   lock(false);return ok;
 }
@@ -379,12 +374,12 @@ $("new").onclick=()=>{
 async function copy(text,btn){
   try{await navigator.clipboard.writeText(text);const t=btn.textContent;if(t!=="Copied"){btn.textContent="Copied";setTimeout(()=>btn.textContent=t,1600)}return true}catch{return false}
 }
-$("copy").onclick=async()=>{if(!await copy($("code").textContent,$("copy")))$("wmsg").textContent="Copying was blocked, so write the code down instead."};
+$("copy").onclick=async()=>{if(!await copy($("code").textContent,$("copy")))$("wmsg").textContent="Copying was blocked, so write it down instead."};
 
 // ---------- your saved letters
 async function refresh(){
   const me=user;$("listsign").hidden=!cloud||!!me;
-  $("none").textContent=online?"Letters you lock appear here with their codes.":"Letters you lock appear here.";
+  $("none").textContent=online?"Letters you lock appear here with their secret words.":"Letters you lock appear here.";
   try{
     const rows=new Map((await local.list()).map(r=>[r.id,r]));
     if(me)for(const r of await cloud.list(me))rows.set(r.id,{...r,online:true,here:rows.has(r.id)});
@@ -399,17 +394,17 @@ function drawList(rows){
     const li=document.createElement("li"),d=document.createElement("div"),b=document.createElement("b"),s=document.createElement("small"),c=document.createElement("button"),x=document.createElement("button");
     b.textContent=r.to?"To "+r.to:"Letter with no name";
     s.textContent=new Date(r.at).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})+(r.photos?", "+r.photos+(r.photos===1?" photo":" photos"):"");
-    if(r.online){const n=document.createElement("span");n.className="num";n.textContent=spaced(r.code);d.append(n)}
-    c.className="soft";c.textContent=r.online?"Copy code":"Get file";x.className="soft";x.textContent="Delete";
+    if(r.online){const n=document.createElement("span");n.className="num";n.textContent=r.code;d.append(n)}
+    c.className="soft";c.textContent=r.online?"Copy secret word":"Get file";x.className="soft";x.textContent="Delete";
     c.onclick=async()=>{
       if(!r.online){try{saveLetterFile({code:r.code,...await local.get(r.id)})}catch{$("smsg").textContent="That letter couldn't be read. Try again."}return}
-      if(!await copy(spaced(r.code),c))$("smsg").textContent="Copying was blocked, so write the code down instead."};
+      if(!await copy(r.code,c))$("smsg").textContent="Copying was blocked, so write it down instead."};
     let sure=false;
     x.onclick=async()=>{
       if(!sure){sure=true;x.textContent="Delete for good?";setTimeout(()=>{sure=false;if(!x.disabled)x.textContent="Delete"},4000);return}
       x.disabled=true;x.textContent="Deleting…";
       try{
-        if(r.online)await online.remove(r);await local.remove(r);await refresh();$("smsg").textContent=r.online?"Letter deleted. Its code no longer works.":"Letter deleted here. A letter file you already sent still opens.";
+        if(r.online)await online.remove(r);await local.remove(r);await refresh();$("smsg").textContent=r.online?"Letter deleted. Its secret word no longer works.":"Letter deleted here. A letter file you already sent still opens.";
       }catch{x.disabled=false;x.textContent="Delete";$("smsg").textContent="That letter couldn't be deleted. Try again."}
     };
     const o=openButton(r,$("smsg"));d.prepend(b,s);li.append(d,o,c,x);return li}));
@@ -445,18 +440,18 @@ function reveal(o){
   $("opics").replaceChildren(...o.photos.map((u,i)=>picture(u,"Photo "+(i+1)+" in this letter")));
   show("read");scrollTo(0,0);$("opened").focus({preventScroll:true});
 }
-$("back").onclick=()=>{const w=$("back").dataset.to;sealed=null;$("rcode").value="";drawDigits();go(w||"mine")};
+$("back").onclick=()=>{const w=$("back").dataset.to;sealed=null;$("rcode").value="";go(w||"mine")};
 $("rform").onsubmit=async e=>{
   e.preventDefault();if($("openb").disabled)return;
   const pin=$("rpin").value,file=sealed,code=$("rcode").value,mine=seen,say=t=>$("rmsg").textContent=t;
   if(!file&&!online)return;
-  if(!file&&code.length!==6){say("Enter all 6 numbers of the code.");$("rcode").focus();return}
+  if(!file&&!plainWord(code)){say("Enter the secret word or sentence you were given.");$("rcode").focus();return}
   if(!pin){say("Enter the PIN you were given.");$("rpin").focus();return}
   $("openb").disabled=true;say("Opening…");
   try{
     let o;
     if(file)o=await load("",salt=>keyOf(pin,file.code,salt),{get:()=>file});
-    else{const p=await placeOf(code,pin);o=await load(p.id,async()=>p.key,online)}
+    else{const p=await placeOf(plainWord(code),pin);o=await load(p.id,async()=>p.key,online)}
     if(mine!==seen)return;
     clearLetter();$("back").textContent="Write your own letter";$("back").dataset.to="write";reveal(o);
   }catch(e){if(mine===seen){say(e?.say||(e?.code==="full"?"The site has reached its limit for today. Try again tomorrow.":"The letter couldn't be loaded. Check your connection and try again."));if(e?.pin)$("rpin").select()}}
@@ -473,13 +468,19 @@ const DRAWINGS={
   sun:'<rect width="800" height="600" fill="#8fd3f4"/><g stroke="#ffb300" stroke-width="22" stroke-linecap="round"><path d="M400 60v50M400 430v50M190 270h50M560 270h50M252 122l36 36M512 382l36 36M548 122l-36 36M288 382l-36 36"/></g><circle cx="400" cy="270" r="118" fill="#ffc72c"/><path d="M0 520q200-90 400-20t400-30v130H0Z" fill="#5fae57"/>',
 };
 const CAN="a cake, heart, balloon, star, flower or sun";
-const STARTERS=[[/birthday/i,"Happy birthday! I hope your day is full of cake, laughs and all your favorite things."],[/thank/i,"Thank you so much. It meant a lot to me, and I wanted you to know."],[/miss/i,"I miss you! I can't wait until we see each other again."],[/sorry|apolog/i,"I'm really sorry. I hope we can talk and make things right."],[/party|invit/i,"You're invited! Come and celebrate with me. I'll tell you the time and place soon."],[/mission|spy|agent/i,"Your secret mission starts now. Tell nobody, keep your eyes open and wait for my signal."],[/love|valentine/i,"I just wanted to tell you how much you mean to me."]];
+const STARTERS=[[/birthday/i,"Happy birthday! I hope your day is full of cake, laughs and all your favorite things."],[/thank/i,"Thank you so much. It meant a lot to me, and I wanted you to know."],[/\bmiss(?:ing)?\b/i,"I miss you! I can't wait until we see each other again."],[/sorry|apolog/i,"I'm really sorry. I hope we can talk and make things right."],[/party|invit/i,"You're invited! Come and celebrate with me. I'll tell you the time and place soon."],[/mission|spy|agent/i,"Your secret mission starts now. Tell nobody, keep your eyes open and wait for my signal."],[/love|valentine/i,"I just wanted to tell you how much you mean to me."]];
+const pick=a=>a[crypto.getRandomValues(new Uint32Array(1))[0]%a.length];
+const madeUp=()=>pick(["purple","sleepy","golden","frozen","sneaky","dancing","tiny","midnight","sparkly","flying"])+" "+pick(["tiger","pancake","rocket","penguin","castle","banana","dragon","umbrella","comet","otter"])+" "+pick(["party","parade","island","picnic","club","voyage","garden","castle","mystery","disco"]);
 function simplePlan(ask){
-  const plan={reply:"",new:false,to:null,body:null,from:null,pin:null,pictures:[],clearPictures:false,seal:false};
+  const plan={reply:"",new:false,to:null,body:null,from:null,word:null,pin:null,pictures:[],clearPictures:false,seal:false};
   let rest=" "+ask.replace(/\s+/g," ")+" ";const notes=[];
   const take=re=>{const m=re.exec(rest);if(!m)return null;rest=rest.replace(m[0]," , ");return m[1].trim()};
-  const EXTRA="(?:,|\\band\\b|\\bwith\\b|\\bthen\\b)*\\s*(?:\\b(?:a|an|the|and|with|use|set|add|put|has|have)\\b\\s*)*\\b(?:pin|pass ?code|pass ?word|picture|image|photo|drawing|pic)\\b";
+  const EXTRA="(?:,|\\band\\b|\\bwith\\b|\\bthen\\b)*\\s*(?:\\b(?:a|an|the|and|with|use|set|add|put|has|have)\\b\\s*)*\\b(?:pin|pass ?code|pass ?word|picture|image|photo|drawing|pic|secret (?:word|phrase|sentence)|code ?(?:word|phrase))\\b";
+  const WORD="\\b(?:secret (?:word|phrase|sentence)|code ?(?:word|phrase))\\b(?: ?(?:of|is|as|to|be|:|=)(?= |[\u201c\"]))* ?";
+  let word=take(new RegExp(WORD+"[\u201c\"]([^\u201d\"]+)[\u201d\"]","i"));
   let body=take(/[“"]([^”"]+)[”"]/)||take(new RegExp("\\b(?:that |which |and |it )*(?:says?|saying|telling (?:him|her|them)|tells? (?:him|her|them))\\b(?: that\\b)?[ :]*(.+?)(?=\\s*"+EXTRA+"|\\s*$)","i"));
+  word=word||take(new RegExp(WORD+"(.+?)(?=\\s*(?:,|[.!?] |\\b(?:and|with|that|which|saying|says?|from|for)\\b)|\\s*$)","i"));
+  if(word)plan.word=word.replace(/[.!,]+$/,"");
   const pin=take(/\b(?:pin|pass ?code|pass ?word)\b(?: (?:code|number))?(?: ?(?:of|is|as|to|be|:|=))* ?([^\s,"“”]+?)[.,!]?(?=\s)/i);
   if(pin&&!/^(and|with|that|for|on|so|please)$/i.test(pin))plan.pin=pin;
   const wanted=[];let w;while(wanted.length<3&&(w=take(/\b(?:picture|image|photo|drawing|pic)s?\b of (?:an? |the |some )?(.+?)(?=\s*(?:,|[.!?] |\b(?:and|with|that|which|saying|says?|from|to|for)\b)|\s*$)/i)))wanted.push(w);
@@ -493,7 +494,7 @@ function simplePlan(ask){
   else if(plan.new){plan.body=STARTERS.find(([re])=>re.test(ask))?.[1]??"I wanted to send you a little secret, just for you.";notes.push('To choose the words, tell me what it says, like: a letter that says "meet me at noon".')}
   if(plan.pin&&plan.pin.length<4){plan.pin=null;notes.push("A PIN needs at least 4 characters, so give me a longer one.")}
   else if(plan.new&&!plan.pin)notes.push("Tell me a PIN when you're ready, like: use the PIN 2468.");
-  const any=plan.new||plan.to||plan.body||plan.from||plan.pin||plan.pictures.length;
+  const any=plan.new||plan.to||plan.body||plan.from||plan.word||plan.pin||plan.pictures.length;
   plan.seal=!!any&&(!!plan.pin||/\b(?:seal|lock)\b/i.test(ask))&&plan.pictures.length===wanted.length;
   if(/\b(?:seal|lock)\b/i.test(ask)&&!any)plan.seal=true;
   plan.reply=[any||plan.seal?"Watch the mouse, I'm on it.":"",...notes].filter(Boolean).join(" ")||'Tell me who it\'s for, what it says and the PIN. For example: make a letter to Sam that says "see you at noon" with the PIN 2468 and a picture of a star.';
@@ -555,7 +556,7 @@ $("hform").onsubmit=async e=>{
   const was={to:$("to").value,body:$("body").value,from:$("from").value,pics:[...pics]},hadDraft=hasDraft()&&$("done").hidden;
   let touched=false,pinTyped=false;
   try{
-    const state={to:was.to,body:was.body.slice(0,8000),from:was.from,pictures:pics.length,alreadySealed:!$("done").hidden,pinFilledIn:!!$("pin").value};
+    const state={to:was.to,body:was.body.slice(0,8000),from:was.from,pictures:pics.length,alreadySealed:!$("done").hidden,secretWordFilledIn:!!$("word").value,pinFilledIn:!!$("pin").value};
     turns.push({role:"user",content:"Current letter: "+JSON.stringify(state)+"\n\nRequest: "+ask});
     let plan;
     try{if(ai)({plan}=await askClaude({kind:"plan",turns:turns.slice(-9)},sig));else{await wait(350,sig);plan=simplePlan(ask)}}
@@ -564,8 +565,8 @@ $("hform").onsubmit=async e=>{
     turns.push({role:"assistant",content:JSON.stringify(plan)});
     note.textContent=str(plan.reply,600)||"Here goes.";
     const fields=[["to","Who it's for",80],["body","Writing the letter",20000],["from","Signing it",80]].map(([k,t,n])=>[k,t,str(plan[k],n)]).filter(f=>f[2]!==null&&(plan.new||f[2]!==was[f[0]]));
-    const pin=str(plan.pin,64),wants=(Array.isArray(plan.pictures)?plan.pictures:[]).map(w=>str(w,400)).filter(Boolean).slice(0,3);
-    if(!plan.new&&!fields.length&&!pin&&!wants.length&&!plan.clearPictures&&!plan.seal)return;
+    const pin=str(plan.pin,64),word=online?str(plan.word,80):null,wants=(Array.isArray(plan.pictures)?plan.pictures:[]).map(w=>str(w,400)).filter(Boolean).slice(0,3);
+    if(!plan.new&&!fields.length&&!pin&&!word&&!wants.length&&!plan.clearPictures&&!plan.seal)return;
     touched=true;
     const drawings=wants.map(w=>{const d=draw(w,sig);d.catch(()=>{});return d});
     $("mouse").style.transition="none";$("mouse").style.transform=`translate(${innerWidth/2}px,${innerHeight-60}px)`;$("mouse").hidden=false;$("mouse").getBoundingClientRect();
@@ -580,12 +581,13 @@ $("hform").onsubmit=async e=>{
       try{const u=await drawings[i];if(sig.aborted)throw{code:"cancelled"};pics.push(u);drawPics();await point($("pics").lastElementChild,"There it is",sig);await wait(700,sig)}
       catch(err){if(sig.aborted)throw{code:"cancelled"};missed++}
     }
+    if(word||(online&&plan.seal&&!plainWord($("word").value))){await point($("word"),word?"Your secret word":"Making up a secret word",sig);await type($("word"),word||madeUp(),sig)}
     if(pin&&pin.trim().length>=4){await point($("pin"),"Setting the PIN",sig);await type($("pin"),pin,sig);pinTyped=true}
     if(missed){say("I couldn't add "+(missed===1?"a picture":"some pictures")+", so I haven't locked the letter. Ask me to try the picture again, or press Lock letter.");return}
     if(plan.seal&&$("pin").value){
       await point($("seal"),"Locking it",sig);hold(null);
       $("stop").hidden=true;
-      if(await sealLetter()){await point($(online?"copy":"getfile"),online?"Your code":"Your letter file",sig);say(online?"Locked. Give them the code "+$("code").textContent+", and tell them the PIN separately.":"Locked. Press Download letter file, send them the file, and tell them the PIN separately.")}
+      if(await sealLetter()){await point($(online?"copy":"getfile"),online?"Your secret word":"Your letter file",sig);say(online?"Locked. The secret word is \u201c"+$("code").textContent+"\u201d. Give it to them, and tell them the PIN separately.":"Locked. Press Download letter file, send them the file, and tell them the PIN separately.")}
       else say("I couldn't lock it. The note under the button says why.");
     }else if(plan.seal)say("It needs a PIN first. Tell me one, like: use the PIN 2468.");
     else if(pinTyped)say("It's ready. Read it through, then press Lock letter.");
@@ -630,7 +632,7 @@ async function drawAll(){
   $("alist").replaceChildren(...rows.map(x=>{
     const li=document.createElement("li"),d=document.createElement("div"),b=document.createElement("b"),s=document.createElement("small");
     b.textContent=x.to?"To "+x.to:"Letter with no name";
-    s.textContent=spaced(x.code)+", by "+(x.by===user?.uid?"you":x.byName||"someone")+", "+new Date(x.at).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"});
+    s.textContent="\u201c"+x.code+"\u201d, by "+(x.by===user?.uid?"you":x.byName||"someone")+", "+new Date(x.at).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"});
     d.append(b,s);li.append(d,openButton(x,$("smsg")));return li}));
 }
 
@@ -664,11 +666,11 @@ $("accb").onclick=async()=>{
 addEventListener("hashchange",route);
 $("signin").addEventListener("close",()=>{$("epass").value=""});
 function words(){
-  $("codebox").hidden=!online;$("getfile").hidden=!!online;
+  $("codebox").hidden=$("wordbox").hidden=!online;$("getfile").hidden=!!online;
   $("pinnote").textContent="At least 4 characters. Remember it, because the PIN itself isn't saved. "+(online?"This site's owner can also open letters.":"A longer password is much harder to guess.");
-  $("donenote").textContent=online?"They go to this website, press Open letter, and type the code and the PIN. Tell them the PIN separately.":"Send them the file, for example by email, and tell them the PIN separately. They open it in Chrome on a computer and don't need an account.";
+  $("donenote").textContent=online?"They go to this website, press Open letter, and type the secret word and the PIN. Capitals, spaces and punctuation don't matter in the word. Tell them the PIN separately.":"Send them the file, for example by email, and tell them the PIN separately. They open it in Chrome on a computer and don't need an account.";
   $("filenote").textContent=online?"Got a letter file instead?":"Choose the letter file someone sent you, then enter its PIN.";
-  $("acct").textContent=user?"Signed in as "+(user.email||user.displayName||"you")+". You can see your letters on any device where you sign in.":online?"Locked letters are stored online so their codes work anywhere. Your list of letters is kept in this browser.":"Letters are saved in this browser on this computer. Clearing your browsing data deletes them, so keep the letter files you care about.";
+  $("acct").textContent=user?"Signed in as "+(user.email||user.displayName||"you")+". You can see your letters on any device where you sign in.":online?"Locked letters are stored online so their secret words work anywhere. Your list of letters is kept in this browser.":"Letters are saved in this browser on this computer. Clearing your browsing data deletes them, so keep the letter files you care about.";
   $("helpnote").textContent=ai?"Your request and this draft go to Claude so it can write the letter. Pictures are drawings, not photos.":"This helper fills in what you tell it, all on your device. It can draw "+CAN+".";
   const egs=ai?["Write a birthday letter to my best friend with the PIN 2468 and a picture of a chocolate cake","Make a secret mission letter with the password moonlight and a picture of a treasure map"]:["Make a birthday letter to my best friend with the PIN 2468 and a picture of a cake",'Make a letter to Sam that says "meet me at the old oak tree" with the password moonlight and a picture of a star'];
   egs.forEach((t,i)=>{$("egs").children[i].textContent=t});
