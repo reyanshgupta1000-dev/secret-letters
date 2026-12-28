@@ -1,4 +1,4 @@
-// Puts the page, styles, fonts and code from src/ into one file: public/index.html.
+// Puts the page, styles, fonts and code from src/ into one file: docs/index.html.
 // "node build.js --check" only says whether that file is up to date.
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -22,9 +22,9 @@ const page = (await read("src/index.html"))
   .replace("/*APP*/", () => app);
 
 if (process.argv.includes("--check")) {
-  if ((await read("public/index.html").catch(() => "")) !== page) { console.error("public/index.html is out of date. Run: npm run build"); process.exit(1); }
+  if ((await read("docs/index.html").catch(() => "")) !== page) { console.error("docs/index.html is out of date. Run: npm run build"); process.exit(1); }
   console.log("build: up to date");
 } else {
-  await writeFile(new URL("public/index.html", import.meta.url), page);
-  console.log(`public/index.html written, ${Math.round(page.length / 1024)} KB`);
+  await writeFile(new URL("docs/index.html", import.meta.url), page);
+  console.log(`docs/index.html written, ${Math.round(page.length / 1024)} KB`);
 }

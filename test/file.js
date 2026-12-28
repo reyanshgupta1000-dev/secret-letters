@@ -1,4 +1,4 @@
-// Opens public/index.html the way people do: by double-clicking it, and from a plain web host.
+// Opens docs/index.html the way people do: by double-clicking it, and from a plain web host.
 import http from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +8,7 @@ const shots = process.env.SHOTS;
 
 let chromium;
 try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { console.log("file: skipped, Playwright isn't installed"); process.exit(0); }
-const page = fileURLToPath(new URL("../public/index.html", import.meta.url)), dir = await mkdtemp(tmpdir() + "/letters-");
+const page = fileURLToPath(new URL("../docs/index.html", import.meta.url)), dir = await mkdtemp(tmpdir() + "/letters-");
 const html = await readFile(page);
 // a host with nothing but the one file
 const host = http.createServer((q, r) => (q.url === "/" ? r.writeHead(200, { "content-type": "text/html" }).end(html) : r.writeHead(404).end()));

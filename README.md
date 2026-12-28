@@ -4,7 +4,7 @@ Write a letter, add photos, lock it with a PIN and give it to someone.
 
 ## Use it right now
 
-Download `public/index.html` and double-click it. It opens in Chrome and works without the internet, an account or any setup.
+Download `docs/index.html` and double-click it. It opens in Chrome and works without the internet, an account or any setup.
 
 - Letters are saved in that browser, on that computer. Clearing your browsing data deletes them.
 - **Download letter file** makes a locked HTML file with your letter inside. Send the file, and tell the person the PIN separately.
@@ -12,6 +12,12 @@ Download `public/index.html` and double-click it. It opens in Chrome and works w
 - The helper fills in what you tell it and can draw a few pictures. It doesn't use AI in this version.
 
 The same file is also a website. Put it on any web host and it works the same way.
+
+## Put it online for free with GitHub Pages
+
+1. The repository has to be public on GitHub's free plan. In **Settings > General**, at the bottom under **Danger Zone**, change the visibility to public.
+2. In **Settings > Pages**, under **Build and deployment**, choose **Deploy from a branch**, then the branch `main` and the folder `/docs`, and press **Save**.
+3. After a minute or two the site's address appears at the top of that page. New pushes go online by themselves.
 
 ## Two ways to run it
 
@@ -25,14 +31,14 @@ The same file is also a website. Put it on any web host and it works the same wa
 
 ## What's in here
 
-- `src/` is the page, its styles and its code. `npm run build` puts them into `public/index.html`.
-- `public/cloud.js` and `public/config.js` add accounts and links.
+- `src/` is the page, its styles and its code. `npm run build` puts them into `docs/index.html`.
+- `docs/cloud.js` and `docs/config.js` add accounts and links.
 - `api/helper.js` is the letter helper's server side. It keeps your Claude key secret.
 - `firestore.rules` decides who can read and write what in the database.
 
 ## Add accounts and links
 
-You need a free [Firebase](https://console.firebase.google.com) account (sign-in and database) and a free [Vercel](https://vercel.com) account (hosting). Menu names may differ slightly from what's written here.
+You need the site online, and a free [Firebase](https://console.firebase.google.com) account for sign-in and the database. Menu names may differ slightly from what's written here.
 
 ### 1. Create the Firebase project
 
@@ -44,7 +50,7 @@ You need a free [Firebase](https://console.firebase.google.com) account (sign-in
 ### 2. Connect the website
 
 1. In Firebase's **Project settings**, under **Your apps**, add a **Web app**.
-2. Copy the `apiKey`, `authDomain`, `projectId` and `appId` it shows into `public/config.js`.
+2. Copy the `apiKey`, `authDomain`, `projectId` and `appId` it shows into `docs/config.js`.
 
 ### 3. Set the admin passcode
 
@@ -57,16 +63,14 @@ In Firestore's **Data** tab, start a collection called `config` with a document 
 
 Never put the passcode in the code. Admin mode needs both your account and the passcode, and turns off after an hour.
 
-### 4. Put it on Vercel
+### 4. Allow your web address
 
-1. Put this folder in a GitHub repository.
-2. In Vercel, add a new project, pick that repository and press **Deploy**.
-3. Back in Firebase, under **Authentication > Settings > Authorized domains**, add your new address, such as `my-letters.vercel.app`. Google sign-in fails without this.
+In Firebase, under **Authentication > Settings > Authorized domains**, add your site's address without `https://` or anything after the first slash, such as `your-name.github.io`. Google sign-in fails without this.
 
 ### 5. Turn on the helper (optional, costs money)
 
 1. Create an API key in the [Claude Console](https://platform.claude.com) and set a monthly spending limit there.
-2. In Vercel, under **Settings > Environment Variables**, add `ANTHROPIC_API_KEY` with that key, then redeploy.
+2. GitHub Pages can't run the AI helper, so host the site on [Vercel](https://vercel.com) instead: import this repository and press **Deploy**. Then, under **Settings > Environment Variables**, add `ANTHROPIC_API_KEY` with that key, then redeploy.
 
 Without a key the helper still works, using its simple built-in version. Each person gets 20 helper requests a day, and each picture counts as one. To change that, edit the limit in both `firestore.rules` and `api/helper.js`.
 

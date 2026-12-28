@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import helper from "../api/helper.js";
 
-const root = fileURLToPath(new URL("../public/", import.meta.url));
+const root = fileURLToPath(new URL("../docs/", import.meta.url));
 const types = { html: "text/html", js: "text/javascript", css: "text/css" };
 const PROJECT = process.env.GCLOUD_PROJECT;
 
