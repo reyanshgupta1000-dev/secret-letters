@@ -23,7 +23,8 @@
 <div class="pics" id="pics"></div>
 <label class="pick" id="pickl">Add photos<input type="file" id="files" accept="image/*" multiple aria-label="Add photos"></label>
 </div>
-<div id="sealbox"><div id="wordbox" hidden><label for="word">Make up a secret word or sentence</label><input id="word" maxlength="80" autocapitalize="none" placeholder="Like: purple tigers eat pancakes"></div>
+<div id="sealbox"><div id="waybox" hidden><h3 id="wayh">How will they open it?</h3><fieldset class="modes" aria-labelledby="wayh"><label><input type="radio" name="way" id="way-word" checked>Secret word</label><label><input type="radio" name="way" id="way-file">HTML file</label></fieldset></div>
+<div id="wordbox" hidden><label for="word">Make up a secret word or sentence</label><input id="word" maxlength="80" autocapitalize="none" placeholder="Like: purple tigers eat pancakes"></div>
 <label for="pin">Set a PIN or password</label>
 <div class="pair"><input id="pin" type="password" autocomplete="new-password" maxlength="64"><button type="button" class="soft" id="eye" aria-pressed="false">Show</button></div>
 <p id="pinnote" class="note"></p>
@@ -31,6 +32,8 @@
 <div id="done" hidden><h2 tabindex="-1" id="doneh">Your letter is locked</h2>
 <div id="codebox"><p class="over">Give them this secret word</p><output id="code"></output><button type="button" class="white" id="copy">Copy</button></div>
 <button type="button" class="main" id="getfile">Download letter file</button>
+<div id="linkrow" class="pair"><button type="button" id="share">Share</button><button type="button" id="copylink">Copy link</button></div>
+<label id="nopin" class="tick"><input type="checkbox" id="openlink">Let the link open it without the PIN</label>
 <p id="donenote" class="note"></p>
 <button type="button" class="soft main" id="again">Write another letter</button></div>
 <p class="msg" id="wmsg" role="status"></p>

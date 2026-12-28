@@ -12,6 +12,7 @@ Fill in this JSON object:
 "new": boolean, true to start a separate letter from empty, false to change the current one,
 "to": string or null, "body": string or null, "from": string or null,
 "word": string or null, exactly the secret word, phrase or sentence they chose for finding the letter, separate from the PIN; if they gave none use null and the page makes one up,
+"file": boolean or null, true if they want the letter as an HTML file to send, false if they want a secret word for opening it on the website, null to leave the choice as it is,
 "pin": string or null, exactly the PIN, passcode or password they asked for,
 "pictures": array of up to 3 short descriptions of pictures to add, only ones they asked for,
 "clearPictures": boolean, true to remove the current pictures first,
@@ -24,9 +25,9 @@ const maybe = { anyOf: [{ type: "string" }, { type: "null" }] };
 const PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["reply", "new", "to", "body", "from", "word", "pin", "pictures", "clearPictures", "seal"],
+  required: ["reply", "new", "to", "body", "from", "word", "file", "pin", "pictures", "clearPictures", "seal"],
   properties: {
-    reply: text, new: { type: "boolean" }, to: maybe, body: maybe, from: maybe, word: maybe, pin: maybe,
+    reply: text, new: { type: "boolean" }, to: maybe, body: maybe, from: maybe, word: maybe, file: { anyOf: [{ type: "boolean" }, { type: "null" }] }, pin: maybe,
     pictures: { type: "array", items: text }, clearPictures: { type: "boolean" }, seal: { type: "boolean" },
   },
 };

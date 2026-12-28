@@ -29,7 +29,7 @@ const grab = async (p, button, name) => { const [d] = await Promise.all([p.waitF
 
 async function whole(start, tag) {
   const a = await visit(); await a.goto(start); await a.waitForSelector("#write:not([hidden])");
-  ok(tag + ": opens ready to write, no sign-in", await a.isHidden("#signb") && await a.isHidden("#codebox") && await a.isHidden("#wordbox"));
+  ok(tag + ": opens ready to write, no sign-in", await a.isHidden("#signb") && await a.isHidden("#codebox") && await a.isHidden("#wordbox") && await a.isHidden("#waybox"));
   await a.fill("#to", "Maya Fernsby"); await a.fill("#body", "Bring the purple umbrella.\n<b>shh</b> </script><!-- $& "); await a.fill("#from", "Kai");
   await a.evaluate(async () => {
     const c = document.createElement("canvas"); c.width = 1400; c.height = 1400; const g = c.getContext("2d"), d = g.createImageData(1400, 1400);

@@ -36,6 +36,9 @@ header :focus-visible,footer :focus-visible,.top :focus-visible{outline-color:#f
 .pair{display:flex;flex-wrap:wrap;gap:10px}.pair input{flex:1 1 180px}
 .note{color:var(--muted);font-size:14px;margin:10px 0 0}
 .msg{font-weight:600;margin:12px 0 0}.msg:empty{display:none}
+#linkrow{margin-top:14px}#linkrow button{flex:1 1 150px;min-height:54px}#wmsg{overflow-wrap:anywhere}
+.tick{display:flex;align-items:center;gap:12px;min-height:44px;margin:10px 0 0;cursor:pointer}.tick input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:var(--accent)}
+#sealbox h3{font-size:16px;font-weight:600;margin:18px 0 8px}#waybox .modes{grid-template-columns:1fr 1fr}
 #sealbox{border-top:1px solid var(--line);margin-top:24px;padding-top:6px}
 .pics{display:flex;flex-wrap:wrap;gap:12px}.pics:not(:empty){margin-top:16px}
 .pics figure{margin:0;position:relative}.pics img{width:120px;height:120px;object-fit:cover;border-radius:16px;display:block}

@@ -21,11 +21,15 @@ The same file is also a website. Put it on any web host and it works the same wa
 
 | | Before the Firebase setup | After it |
 | --- | --- | --- |
-| You give people | a locked letter file | a secret word or sentence they made up |
-| They open it | by opening the file, or from **Open letter** | from **Open letter** on any device |
-| Letters are saved | in your browser | online, with a copy in your browser |
+| You give people | a locked letter file | a secret word or sentence you make up, or a locked letter file: your choice each time |
+| They open it | by opening the file, or from **Open letter** | from **Open letter** on any device, or by opening the file |
+| Letters are saved | in your browser | online with a copy in your browser, or only in your browser for letter files |
 
 Both need the PIN. Neither needs an account.
+
+After locking a letter, **Share** opens your device's share menu (Messages, email and so on) and **Copy link** copies a link to paste anywhere. The link fills in the secret word and asks for the PIN. You can also let the link open the letter without the PIN; then anyone who gets that link can read it, until you delete the letter.
+
+Links made from a downloaded copy of the site use the `site` address in `src/config.js`.
 
 ## What's in here
 
