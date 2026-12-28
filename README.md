@@ -21,13 +21,15 @@ The same file is also a website. Put it on any web host and it works the same wa
 
 | | Before the Firebase setup | After it |
 | --- | --- | --- |
-| You give people | a locked letter file | a secret word or sentence you make up, or a locked letter file: your choice each time |
-| They open it | by opening the file, or from **Open letter** | from **Open letter** on any device, or by opening the file |
+| You give people | a link with the letter inside, or a locked letter file | a secret word or sentence you make up, or a link or file: your choice each time |
+| They open it | by pressing the link or opening the file | from **Open letter** on any device, or by opening the file |
 | Letters are saved | in your browser | online with a copy in your browser, or only in your browser for letter files |
 
 Both need the PIN. Neither needs an account.
 
 After locking a letter, **Share** opens your device's share menu (Messages, email and so on) and **Copy link** copies a link to paste anywhere. The link fills in the secret word and asks for the PIN. You can also let the link open the letter without the PIN; then anyone who gets that link can read it, until you delete the letter.
+
+Without Firebase, links still work for letters with no photos, up to roughly 5,000 letters and spaces: the locked letter is inside the link itself. Those links can't be taken back. Letters with photos are sent as files.
 
 Links made from a downloaded copy of the site use the `site` address in `src/config.js`.
 
@@ -71,7 +73,7 @@ The helper uses Claude Opus 5.6, which needs 30-day data retention on your Claud
 - With secret words, the word and the PIN together decide where a letter is stored, so the word alone finds nothing. Someone who knows or guesses the word can still try PINs, so a longer password is safer than four digits.
 - The key to each letter is stored where only its signed-in writer and the site's owner can read it. The page tells writers that the owner can open letters. Keep that note if you change the design.
 - The secret word, the name in "To" and a signed-in writer's name or email are stored next to the key, unencrypted, for the same two people.
-- Someone who has a letter file can keep guessing its PIN, and you can't take the file back.
+- Someone who has a letter file, or a link with the letter inside, can keep guessing its PIN, and you can't take it back.
 - With an API key set, what people type to the helper goes to Claude. Without one, it stays on their device.
 
 ## Try it on your computer

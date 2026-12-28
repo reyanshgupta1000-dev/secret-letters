@@ -38,6 +38,7 @@ async function whole(start, tag) {
     t.items.add(new File([b], "a.png", { type: "image/png" })); f.files = t.files; f.dispatchEvent(new Event("change"));
   });
   await a.waitForSelector("#pics img"); await a.fill("#pin", "4821"); await a.click("#seal"); await a.waitForSelector("#done:not([hidden])");
+  ok(tag + ": a letter with photos offers the file, not a link", await a.isHidden("#copylink") && await a.isVisible("#getfile"));
   if (shots) await a.screenshot({ path: `${shots}/${tag}1.png` });
   const [letter, name] = await grab(a, a.locator("#getfile"), tag + "-letter.html"), raw = await readFile(fileURLToPath(letter), "utf8");
   ok(tag + ": the letter file hides the words and the PIN", name === "Secret letter.html" && ["purple umbrella", "Maya Fernsby", '"4821"'].every((t) => !raw.includes(t)) && raw.includes('"salt":"'));
@@ -59,6 +60,18 @@ async function whole(start, tag) {
   await a.waitForFunction(() => /^Locked/.test(document.querySelector("#log").lastElementChild.textContent), null, { timeout: 30000 });
   const [byHelper] = await grab(a, a.locator("#getfile"), tag + "-helper.html"), h = await visit(); await h.goto(byHelper); await h.fill("#rpin", "1234"); await h.click("#openb"); await h.waitForSelector("#read:not([hidden])");
   ok(tag + ": the helper's letter has its words and picture", (await h.innerText("#obody")) === "I miss you." && (await h.locator("#opics img").count()) === 1); if (shots) await h.screenshot({ path: `${shots}/${tag}4.png` });
+
+  const SITE = "https://reyanshgupta1000-dev.github.io/secret-letters/", here = (l) => l.replace(SITE, start);
+  const L = await visit({ width: 390, height: 900 }); await L.addInitScript(() => { window.shared = []; navigator.share = async (d) => { window.shared.push(d); }; navigator.canShare = () => true; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { window.copied = t; } } }); });
+  await L.goto(start); await L.fill("#to", "Ana"); await L.fill("#body", "Linked, amber falcon 🎈 más"); await L.fill("#pin", "7531"); await L.click("#seal"); await L.waitForSelector("#done:not([hidden])"); if (shots) await L.screenshot({ path: `${shots}/${tag}6.png` });
+  await L.click("#copylink"); const link = await L.evaluate(() => window.copied); await L.click("#share"); const sent = await L.evaluate(() => window.shared[0]);
+  ok(tag + ": Copy link and Share give a short locked link to the site", sent.url === link && link.startsWith(tag === "file" ? SITE : start) && link.length < 400 && !JSON.stringify(sent).includes("7531"));
+  const p1 = await visit(); await p1.goto(here(link)); await p1.fill("#rpin", "0000"); await p1.click("#openb"); await has(p1, "rmsg", /doesn't match/); await p1.fill("#rpin", "7531"); await p1.click("#openb"); await p1.waitForSelector("#read:not([hidden])");
+  ok(tag + ": the link asks for the PIN on another device, then opens", (await p1.innerText("#obody")) === "Linked, amber falcon 🎈 más" && (await p1.innerText("#oto")) === "To Ana"); await p1.click("#back"); await p1.waitForSelector("#write:not([hidden])");
+  await L.check("#openlink"); await L.click("#copylink"); const free = await L.evaluate(() => window.copied); const p2 = await visit(); await p2.goto(here(free)); await p2.waitForSelector("#read:not([hidden])"); ok(tag + ": the no-PIN link opens by itself", (await p2.innerText("#obody")).includes("amber falcon"));
+  const p3 = await visit(); await p3.goto(here(free).slice(0, -9)); await p3.waitForSelector("#info:not([hidden])"); const p4 = await visit(); await p4.goto(here(link).replace(/(#l=.{40}).*/, "$1")); await p4.waitForSelector("#info:not([hidden])"); ok(tag + ": cut-off links say so", /missing/.test(await p3.innerText("#ip")) && /missing/.test(await p4.innerText("#ip")));
+  await L.click('nav a[data-view="mine"]'); await L.locator("#list button", { hasText: "Copy link" }).click(); await L.waitForFunction((l) => window.copied === l, link); ok(tag + ": My letters copies the link again", true);
+  await L.click('nav a[data-view="write"]'); await L.click("#new"); await L.fill("#body", "x".repeat(9000)); await L.fill("#pin", "7531"); await L.click("#seal"); await L.waitForSelector("#done:not([hidden])"); ok(tag + ": a letter too long for a link offers the file", await L.isHidden("#copylink") && await L.isVisible("#getfile"));
 
   await a.click("#gear"); await a.click("label:has(#mode-dark)"); ok(tag + ": admin and accounts are hidden", await a.isHidden("#adminbox") && await a.isHidden("#accb")); await a.click("#setx"); if (shots) await a.screenshot({ path: `${shots}/${tag}5.png` });
   const [site, siteName] = await grab(a, a.locator("#getsite"), tag + "-site.html"), copy = await readFile(fileURLToPath(site), "utf8");

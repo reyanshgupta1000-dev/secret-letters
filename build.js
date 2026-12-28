@@ -9,7 +9,7 @@ const font = async (family, weight, file) => {
   return `@font-face{font-family:"${family}";font-weight:${weight};font-display:swap;src:url(data:font/woff2;base64,${data}) format("woff2")}`;
 };
 const settings = config.projectId.startsWith("PASTE_") ? null : config; // no Firebase yet: letter files
-const app = (await read("src/app.js")).trim().replace("/*CONFIG*/null", () => JSON.stringify(settings));
+const app = (await read("src/app.js")).trim().replace("/*CONFIG*/null", () => JSON.stringify(settings)).replace("/*SITE*/null", () => JSON.stringify(config.site));
 if (/<\/script|<!--/i.test(app)) throw new Error("src/app.js can't contain a closing script tag or an HTML comment");
 const fonts = await Promise.all([
   font("Geist", 400, "geist-sans/files/geist-sans-latin-400-normal"),
