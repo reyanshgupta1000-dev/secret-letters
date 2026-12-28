@@ -1,7 +1,8 @@
 // Checks firestore.rules: who can and can't read or write what.
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, setDoc, deleteDoc, collection, collectionGroup, query, where, writeBatch, serverTimestamp, Bytes, updateDoc } from "firebase/firestore";
+import { createHash } from "node:crypto";
+import { doc, getDoc, getDocs, setDoc, deleteDoc, collection, query, where, writeBatch, serverTimestamp, Bytes, updateDoc } from "firebase/firestore";
 
 export default async function run(log) {
   const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(":");
@@ -9,32 +10,31 @@ export default async function run(log) {
   const as = (uid, email, ok = true) => env.authenticatedContext(uid, { email, email_verified: ok }).firestore();
   const ann = as("ann", "ann@example.com"), bob = as("bob", "bob@example.com"), anon = env.unauthenticatedContext().firestore();
   const own = as("own", "Owner@example.com"), fake = as("fake", "owner@example.com", false);
-  const id = "a".repeat(32), key = { by: "ann", byName: "Ann", code: "c".repeat(26), key: "k".repeat(44), parts: 1, to: "Bob", photos: 0, at: 1 };
-  const write = (db, id, k = key, size = 10) => {
-    const b = writeBatch(db);
-    b.set(doc(db, "keys", id), k);
-    b.set(doc(db, "letters", id), { v: 1, salt: "s", iv: "i", parts: 1 });
-    b.set(doc(db, "letters", id, "parts", "p0"), { d: Bytes.fromUint8Array(new Uint8Array(size)) });
-    return b.commit();
-  };
+  const id = "a".repeat(32), id2 = "b".repeat(32), id3 = "c".repeat(32), tok = "t".repeat(26), del = createHash("sha256").update(tok).digest("hex");
+  const key = { by: "ann", byName: "Ann", code: "482913", key: "k".repeat(44), tok, to: "Bob", photos: 0, at: 1 }, nobody = { ...key, by: null, byName: "" };
+  const letter = (size = 10) => ({ v: 2, iv: "i".repeat(16), del, d: Bytes.fromUint8Array(new Uint8Array(size)) });
+  const write = (db, id, k = key, size) => { const b = writeBatch(db); b.set(doc(db, "keys", id), k); b.set(doc(db, "letters", id), letter(size)); return b.commit(); };
+  const wipe = (db, id, t = tok) => { const b = writeBatch(db); for (const c of ["letters", "keys"]) b.set(doc(db, c, id), { gone: true, tok: t }); return b.commit(); };
   const session = (db, uid, passcode, at = serverTimestamp()) => setDoc(doc(db, "adminSessions", uid), { passcode, at });
   const today = "ann_2026-01-01";
   const checks = [
-    ["signed-out people can't save letters", () => assertFails(write(anon, id))],
-    ["nobody can save a letter in someone else's name", () => assertFails(write(bob, id))],
-    ["a writer can save a letter", () => assertSucceeds(write(ann, id))],
-    ["a full-size photo part fits", () => assertSucceeds(write(ann, "d".repeat(32), key, 700000))],
-    ["an oversized part is refused", () => assertFails(write(ann, "e".repeat(32), key, 700001))],
-    ["nobody can overwrite a letter", () => assertFails(setDoc(doc(bob, "letters", id), { v: 1, salt: "x", iv: "x", parts: 1 }))],
-    ["even its writer can't change a sealed letter", () => assertFails(setDoc(doc(ann, "letters", id), { v: 1, salt: "x", iv: "x", parts: 1 }))],
-    ["nobody can add parts to someone else's letter", () => assertFails(setDoc(doc(bob, "letters", id, "parts", "p1"), { d: Bytes.fromUint8Array(new Uint8Array(1)) }))],
-    ["a link holder can fetch the locked letter signed out", () => assertSucceeds(getDoc(doc(anon, "letters", id)))],
-    ["and its parts", () => assertSucceeds(getDoc(doc(anon, "letters", id, "parts", "p0")))],
+    ["anyone can save a letter, signed out", () => assertSucceeds(write(anon, id2, nobody))],
+    ["a signed-in writer can save one", () => assertSucceeds(write(ann, id))],
+    ["nobody can save a letter in someone else's name", () => assertFails(write(bob, id3))],
+    ["not even signed out", () => assertFails(write(anon, id3))],
+    ["a letter full of photos fits", () => assertSucceeds(write(anon, "d".repeat(32), nobody, 1000000))],
+    ["an oversized letter is refused", () => assertFails(write(anon, id3, nobody, 1000001))],
+    ["a letter needs its key", () => assertFails(setDoc(doc(anon, "letters", id3), letter()))],
+    ["and a key needs its letter", () => assertFails(setDoc(doc(anon, "keys", id3), nobody))],
+    ["a code must be 6 numbers", () => assertFails(write(anon, id3, { ...nobody, code: "12a456" }))],
+    ["nobody can overwrite a letter", () => assertFails(write(anon, id, nobody))],
+    ["even its writer can't change a locked letter", () => assertFails(setDoc(doc(ann, "letters", id), letter()))],
+    ["a letter can be fetched by its exact place", () => assertSucceeds(getDoc(doc(anon, "letters", id)))],
     ["nobody can list letters", () => assertFails(getDocs(collection(ann, "letters")))],
-    ["nobody can list parts", () => assertFails(getDocs(collectionGroup(ann, "parts")))],
     ["a writer sees their own keys", () => assertSucceeds(getDocs(query(collection(ann, "keys"), where("by", "==", "ann"))))],
     ["other people can't read a key", () => assertFails(getDoc(doc(bob, "keys", id)))],
-    ["signed-out people can't read a key", () => assertFails(getDoc(doc(anon, "keys", id)))],
+    ["signed-out people can't read a key", () => assertFails(getDoc(doc(anon, "keys", id2)))],
+    ["signed-out people can't list signed-out keys", () => assertFails(getDocs(query(collection(anon, "keys"), where("by", "==", null))))],
     ["other people can't query for a writer's keys", () => assertFails(getDocs(query(collection(bob, "keys"), where("by", "==", "ann"))))],
     ["the passcode can't be read, even by the owner", () => assertFails(getDoc(doc(own, "config", "admin")))],
     ["the owner can't change it from the site", () => assertFails(setDoc(doc(own, "config", "admin"), { email: "x", passcode: "1" }))],
@@ -55,8 +55,10 @@ export default async function run(log) {
     ["but not past the limit", () => assertFails(updateDoc(doc(ann, "usage", today), { n: 21 }))],
     ["and can't be reset or deleted", async () => { await assertFails(setDoc(doc(ann, "usage", today), { n: 1 })); await assertFails(deleteDoc(doc(ann, "usage", today))); }],
     ["or touched by others", () => assertFails(setDoc(doc(bob, "usage", "ann_2026-01-02"), { n: 1 }))],
-    ["other people can't delete a letter", () => assertFails(deleteDoc(doc(bob, "letters", id)))],
-    ["its writer can", () => { const b = writeBatch(ann); b.delete(doc(ann, "letters", id, "parts", "p0")); b.delete(doc(ann, "letters", id)); b.delete(doc(ann, "keys", id)); return assertSucceeds(b.commit()); }],
+    ["a letter can't be wiped without its delete token", () => assertFails(wipe(bob, id, "x".repeat(26)))],
+    ["or removed outright", () => assertFails(deleteDoc(doc(ann, "letters", id)))],
+    ["its writer can wipe it", () => assertSucceeds(wipe(anon, id))],
+    ["and it can't be brought back", () => assertFails(write(ann, id))],
   ];
   let bad = 0;
   for (const [name, f] of checks) try { await f(); } catch (e) { bad++; log("FAIL rules: " + name + " (" + String(e.message).slice(0, 160) + ")"); }

@@ -1,22 +1,34 @@
-// Secret letters. build.js puts this file, the styles and the fonts into one HTML file.
-// Opened as a file, or without Firebase settings, letters stay in this browser and are given to
-// people as locked letter files. With Firebase settings, cloud.js adds accounts and links.
+// Secret letters. build.js puts this file, the styles, the fonts and config.js into one HTML file.
+// With Firebase settings, a locked letter is stored online and opened with a 6-number code.
+// Without them, letters stay in this browser and are given to people as locked letter files.
+const CONFIG=/*CONFIG*/null;
 
 // A clean copy of this page, taken before anything changes it, for the download buttons.
 const SOURCE=(()=>{const c=document.documentElement.cloneNode(true);c.removeAttribute("data-mode");c.querySelector("#sealed")?.remove();return "<!DOCTYPE html>\n"+c.outerHTML})();
 
 const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
 const MAXPICS=6,ROUNDS=600000;
-let user=null,pics=[],busy=false,current="",run=null,seen=0,admin=false,cloud=null,store=null,ai=false,last=null;
+let user=null,pics=[],busy=false,run=null,seen=0,admin=false,cloud=null,ready=false,ai=false,last=null;
 
-// ---------- encryption: the key needs both the PIN and the random code in the link
+// ---------- encryption
 const b64=u=>{let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
 const un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const newCode=()=>{let s="";while(s.length<26){const n=crypto.getRandomValues(new Uint8Array(1))[0];if(n<252)s+="abcdefghijklmnopqrstuvwxyz0123456789"[n%36]}return s};
-const idOf=async code=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode("letter:"+code)))].slice(0,16).map(b=>b.toString(16).padStart(2,"0")).join("");
+const hex=u=>[...u].map(b=>b.toString(16).padStart(2,"0")).join("");
+const sha=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(t)));
+const idOf=async code=>hex((await sha("letter:"+code)).slice(0,16));
+const sixNumbers=()=>{let n;do n=crypto.getRandomValues(new Uint32Array(1))[0];while(n>=4294000000);return String(n%1000000).padStart(6,"0")};
+const spaced=c=>c.slice(0,3)+" "+c.slice(3);
 async function keyOf(pin,code,salt,keep=false){
   const k=await crypto.subtle.importKey("raw",enc.encode(code+":"+pin.normalize("NFKC")),"PBKDF2",false,["deriveKey"]);
   return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:ROUNDS},k,{name:"AES-GCM",length:256},keep,["encrypt","decrypt"]);
+}
+// Online letters: the 6 numbers and the PIN together give both the place a letter is stored and its
+// key. Nobody can look a letter up, even to try PINs on it, with the 6 numbers alone.
+async function placeOf(code,pin){
+  const k=await crypto.subtle.importKey("raw",enc.encode(code+":"+pin.normalize("NFKC")),"PBKDF2",false,["deriveBits"]);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-512",salt:enc.encode("secret-letters-v2"),iterations:ROUNDS},k,512));
+  return{id:hex(bits.slice(0,16)),key:await crypto.subtle.importKey("raw",bits.slice(32),"AES-GCM",true,["encrypt","decrypt"])};
 }
 // packed letter = 4-byte length, JSON, then the photo bytes
 function pack(o,photos){
@@ -42,6 +54,36 @@ const local={
   async remove(row){await this.run("readwrite",o=>o.delete(row.id))},
 };
 
+// ---------- letters stored online, in Firestore. Its rules (firestore.rules) allow fetching one
+// letter by its exact place, and never listing them.
+const online=CONFIG&&{
+  docs:"projects/"+CONFIG.projectId+"/databases/(default)/documents",
+  async call(path,body){
+    const token=await cloud?.token();
+    const res=await fetch((CONFIG.emulators?"http://127.0.0.1:8085":"https://firestore.googleapis.com")+"/v1/"+this.docs+path+"?key="+encodeURIComponent(CONFIG.apiKey),{method:body?"POST":"GET",headers:{...(body&&{"content-type":"application/json"}),...(token&&{authorization:"Bearer "+token})},body:body&&JSON.stringify(body)});
+    if(res.ok)return res.json();
+    throw{code:{404:"missing",409:"taken",403:"refused",429:"full"}[res.status]||"failed",status:res.status};
+  },
+  put(path,fields,fresh){
+    const v=x=>x===null?{nullValue:null}:typeof x==="number"?{integerValue:String(x)}:typeof x==="boolean"?{booleanValue:x}:x instanceof Uint8Array?{bytesValue:b64(x)}:{stringValue:x};
+    return{update:{name:this.docs+path,fields:Object.fromEntries(Object.entries(fields).map(([k,x])=>[k,v(x)]))},...(fresh&&{currentDocument:{exists:false}})};
+  },
+  // both documents are saved together or not at all
+  async save(row,letter){
+    const {id,code,key,tok,to,photos,at}=row;
+    await this.call(":commit",{writes:[this.put("/letters/"+id,{v:2,iv:letter.iv,d:letter.data,del:hex(await sha(tok))},true),
+      this.put("/keys/"+id,{by:user?.uid??null,byName:(user?.displayName||user?.email||"").slice(0,200),code,key,tok,to,photos,at},true)]});
+  },
+  async get(id){
+    const none={say:"No letter matches that code and PIN. Check both with the person who sent it.",pin:true};
+    let f;try{f=(await this.call("/letters/"+id)).fields}catch(e){throw e.code==="missing"?none:e}
+    if(f.gone)throw none;
+    return{iv:f.iv.stringValue,data:un64(f.d.bytesValue)};
+  },
+  // deleting wipes the contents and leaves an empty marker
+  async remove({id,tok}){await this.call(":commit",{writes:[this.put("/letters/"+id,{gone:true,tok}),this.put("/keys/"+id,{gone:true,tok})]})},
+};
+
 // ---------- files
 function saveFile(name,text){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/html"}));a.download=name;
@@ -54,33 +96,56 @@ function saveLetterFile({code,salt,iv,data}){
 }
 let sealed=(()=>{try{const o=JSON.parse($("sealed").textContent);return{...o,data:un64(o.data)}}catch{return null}})();
 $("getsite").onclick=()=>saveFile("Secret letters.html",SOURCE);
+$("lfile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{const o=JSON.parse(new DOMParser().parseFromString(await f.text(),"text/html").querySelector("#sealed").textContent);sealed={...o,data:un64(o.data)};route()}
+  catch{$("rmsg").textContent="That isn't a letter file. Choose the file they sent you."}
+};
 $("getfile").onclick=()=>{if(last)saveLetterFile(last)};
 
 // ---------- views
-function show(id){for(const s of["wait","write","read","info"])$(s).hidden=s!==id;$("saved").hidden=id!=="write";const h=id==="write";$("getsite").hidden=!h;$("helper").hidden=!h;document.body.classList.toggle("helped",h)}
+const VIEWS=["write","open","mine"];
+function show(id){
+  for(const s of["wait","write","open","read","mine","info"])$(s).hidden=s!==id;
+  for(const a of document.querySelectorAll("nav a"))a.toggleAttribute("aria-current",a.dataset.view===id);
+  $("helper").hidden=id!=="write";document.body.classList.toggle("helped",id==="write");
+}
 function info(h,p){$("ih").textContent=h;$("ip").textContent=p;show("info")}
 function route(){
-  run?.abort();
-  const m=/^#letter-([a-z0-9]{26})$/.exec(location.hash);
-  current=m?m[1]:"";
-  seen++;clearLetter();
-  if(m)return show("read");
-  if(sealed){current=sealed.code;return show("read")}
-  if(location.hash.startsWith("#letter-"))return info("This link looks incomplete","Ask the person who sent it to copy the whole link again.");
-  show("write");
+  if(!ready&&!sealed)return;
+  run?.abort();seen++;clearLetter();scrollTo(0,0);
+  const v=location.hash.slice(1);
+  if(sealed&&(v===""||v==="open")){
+    $("openh").textContent="You've got a secret letter";$("codein").hidden=$("filein").hidden=true;$("pinin").hidden=false;return show("open");
+  }
+  $("openh").textContent="Open a letter";$("codein").hidden=$("pinin").hidden=!online;$("filein").hidden=false;$("filein").className=online?"":"only";
+  show(VIEWS.includes(v)?v:"write");
+  if(v==="open"&&online)$("rcode").focus();
 }
+const go=v=>{if(location.hash==="#"+v)route();else location.hash=v};
+function drawDigits(){
+  const i=$("rcode"),d=i.value.replace(/\D/g,"").slice(0,6);if(i.value!==d)i.value=d;
+  document.querySelectorAll(".digits span").forEach((s,n)=>{s.textContent=d[n]||"";s.classList.toggle("next",n===Math.min(d.length,5))});
+}
+$("rcode").oninput=()=>{drawDigits();$("rmsg").textContent="";if($("rcode").value.length===6)$("rpin").focus()};drawDigits();
 
 // ---------- photos
-async function shrink(file){
+async function shrink(file,most=1400,quality=.8){
   const url=URL.createObjectURL(file);
   try{
     const im=new Image();im.src=url;await im.decode();
-    const k=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
+    const k=Math.min(1,most/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");
     c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
     const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
-    const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.8));
+    const b=await new Promise(r=>c.toBlob(r,"image/jpeg",quality));
     return new Uint8Array(await b.arrayBuffer());
   }finally{URL.revokeObjectURL(url)}
+}
+// an online letter holds about 1 MB, so its photos are made smaller until they fit
+async function fit(photos){
+  const room=950000/photos.length,out=[];
+  for(const p of photos){let u=p;for(const [m,q] of[[1400,.65],[1100,.65],[900,.6],[700,.55],[500,.5],[360,.4]]){if(u.length<=room)break;u=await shrink(new Blob([p],{type:"image/jpeg"}),m,q)}out.push(u)}
+  return out;
 }
 const picture=(u,alt)=>{const i=new Image();i.src=URL.createObjectURL(new Blob([u],{type:"image/jpeg"}));i.alt=alt;return i};
 function drawPics(){
@@ -109,20 +174,30 @@ async function sealLetter(){
   const pin=$("pin").value,say=t=>$("wmsg").textContent=t;
   if(!$("body").value.trim()&&!pics.length){say("Write something or add a photo first.");$("body").focus();return false}
   if(pin.trim().length<4){say("Choose a PIN with at least 4 characters.");$("pin").focus();return false}
-  if(!user){say("Sign in to save your letter, then press Seal letter again.");askSignIn();return false}
-  lock(true);say("Sealing…");let ok=false;
-  const code=newCode(),me=user;
+  lock(true);say("Locking…");let ok=false;
   try{
-    const id=await idOf(code);
-    const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-    const key=await keyOf(pin,code,salt,true),plain=pack({to:$("to").value.trim(),from:$("from").value.trim(),body:$("body").value},pics);
-    const data=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,plain));
-    const raw=b64(new Uint8Array(await crypto.subtle.exportKey("raw",key))),letter={salt:b64(salt),iv:b64(iv),data};
-    await store.save({id,code,key:raw,to:$("to").value.trim(),photos:pics.length,at:Date.now()},letter,me);
-    last={code,...letter};refresh();
-    $("link").value=cloud?linkFor(code):"";$("sealbox").hidden=true;$("done").hidden=false;$("sheet").hidden=true;$("pin").value="";say("");ok=true;$("doneh").focus();
+    const row={to:$("to").value.trim(),photos:pics.length,at:Date.now()},iv=crypto.getRandomValues(new Uint8Array(12));
+    const words={to:row.to,from:$("from").value.trim(),body:$("body").value};let key,letter;
+    const seal=async photos=>({iv:b64(iv),data:new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,pack(words,photos)))});
+    if(online){
+      const photos=await fit(pics);row.tok=newCode();row.online=true;
+      for(let tries=0;;tries++){
+        row.code=sixNumbers();const p=await placeOf(row.code,pin);row.id=p.id;key=p.key;
+        letter=await seal(photos);row.key=b64(new Uint8Array(await crypto.subtle.exportKey("raw",key)));
+        try{await online.save(row,letter);break}catch(e){if(tries>=2||(e.code!=="taken"&&e.code!=="refused"))throw e}
+      }
+      $("code").textContent=spaced(row.code);
+      await local.save(row,letter).catch(console.error);
+    }else{
+      row.code=newCode();row.id=await idOf(row.code);
+      const salt=crypto.getRandomValues(new Uint8Array(16));key=await keyOf(pin,row.code,salt,true);
+      letter={salt:b64(salt),...await seal(pics)};row.key=b64(new Uint8Array(await crypto.subtle.exportKey("raw",key)));
+      await local.save(row,letter);
+    }
+    last={code:row.code,...letter};refresh();
+    $("sealbox").hidden=true;$("done").hidden=false;$("sheet").hidden=true;$("pin").value="";say("");ok=true;$("doneh").focus();
   }catch(err){
-    console.error(err);say(err?.code==="resource-exhausted"?"The site has reached its limit for today. Try again tomorrow.":err?.name==="QuotaExceededError"?"This browser is out of space. Delete an old letter, then try again.":cloud?"The letter couldn't be saved. Check your connection and try again.":"The letter couldn't be saved. If this is a private window, open the page in a normal one.");
+    console.error(err);say(err?.code==="full"?"The site has reached its limit for today. Try again tomorrow.":err?.name==="QuotaExceededError"?"This browser is out of space. Delete an old letter, then try again.":online?"The letter couldn't be saved. Check your connection and try again.":"The letter couldn't be saved. If this is a private window, open the page in a normal one.");
   }
   lock(false);return ok;
 }
@@ -138,19 +213,17 @@ $("new").onclick=()=>{
 async function copy(text,btn){
   try{await navigator.clipboard.writeText(text);const t=btn.textContent;if(t!=="Copied"){btn.textContent="Copied";setTimeout(()=>btn.textContent=t,1600)}return true}catch{return false}
 }
-$("copy").onclick=async()=>{if(!await copy($("link").value,$("copy"))){$("link").select();$("wmsg").textContent="Copying was blocked. The link is selected, so copy it by hand."}};
+$("copy").onclick=async()=>{if(!await copy($("code").textContent,$("copy")))$("wmsg").textContent="Copying was blocked, so write the code down instead."};
 
 // ---------- your saved letters
-const linkFor=code=>location.origin+location.pathname+"#letter-"+code;
 async function refresh(){
-  const me=user;
-  $("listsign").hidden=!!me;$("none").hidden=false;
-  if(!me){$("list").replaceChildren();$("none").textContent="Sign in to save letters and see them here.";return}
-  $("none").textContent=cloud?"Sealed letters appear here, so you can open them or copy their links again.":"Sealed letters are kept here, in this browser on this computer.";
+  const me=user;$("listsign").hidden=!cloud||!!me;
+  $("none").textContent=online?"Letters you lock appear here with their codes.":"Letters you lock appear here.";
   try{
-    const rows=await store.list(me);
+    const rows=new Map((await local.list()).map(r=>[r.id,r]));
+    if(me)for(const r of await cloud.list(me))rows.set(r.id,{...r,online:true,here:rows.has(r.id)});
     if(user!==me)return;
-    drawList(rows);if(admin)await drawAll();
+    drawList([...rows.values()]);if(admin)await drawAll();
   }catch(e){console.error(e);if(user===me)$("smsg").textContent="Your letters couldn't be loaded. Reload the page to try again."}
 }
 function drawList(rows){
@@ -160,38 +233,38 @@ function drawList(rows){
     const li=document.createElement("li"),d=document.createElement("div"),b=document.createElement("b"),s=document.createElement("small"),c=document.createElement("button"),x=document.createElement("button");
     b.textContent=r.to?"To "+r.to:"Letter with no name";
     s.textContent=new Date(r.at).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})+(r.photos?", "+r.photos+(r.photos===1?" photo":" photos"):"");
-    c.className="quiet";c.textContent=cloud?"Copy link":"Get file";x.className="line";x.textContent="Delete";
-    const url=linkFor(r.code);
+    if(r.online){const n=document.createElement("span");n.className="num";n.textContent=spaced(r.code);d.append(n)}
+    c.className="soft";c.textContent=r.online?"Copy code":"Get file";x.className="soft";x.textContent="Delete";
     c.onclick=async()=>{
-      if(!cloud){try{saveLetterFile({code:r.code,...await store.get(r.id)})}catch{$("smsg").textContent="That letter couldn't be read. Try again."}return}
-      if(!await copy(url,c))$("smsg").textContent="Copying was blocked. Here's the link: "+url};
+      if(!r.online){try{saveLetterFile({code:r.code,...await local.get(r.id)})}catch{$("smsg").textContent="That letter couldn't be read. Try again."}return}
+      if(!await copy(spaced(r.code),c))$("smsg").textContent="Copying was blocked, so write the code down instead."};
     let sure=false;
     x.onclick=async()=>{
       if(!sure){sure=true;x.textContent="Delete for good?";setTimeout(()=>{sure=false;if(!x.disabled)x.textContent="Delete"},4000);return}
       x.disabled=true;x.textContent="Deleting…";
       try{
-        await store.remove(r);await refresh();$("smsg").textContent=cloud?"Letter deleted. Its link no longer works.":"Letter deleted here. A letter file you already sent still opens.";
+        if(r.online)await online.remove(r);await local.remove(r);await refresh();$("smsg").textContent=r.online?"Letter deleted. Its code no longer works.":"Letter deleted here. A letter file you already sent still opens.";
       }catch{x.disabled=false;x.textContent="Delete";$("smsg").textContent="That letter couldn't be deleted. Try again."}
     };
-    const o=openButton(r,$("smsg"));d.append(b,s);li.append(d,o,c,x);return li}));
+    const o=openButton(r,$("smsg"));d.prepend(b,s);li.append(d,o,c,x);return li}));
 }
 
 // ---------- opening
 function openButton(r,msg){
-  const o=document.createElement("button");o.className="quiet";o.textContent="Open";
+  const o=document.createElement("button");o.className="soft";o.textContent="Open";
   o.onclick=async()=>{
     if(run||busy)return;
     o.disabled=true;msg.textContent="Opening…";const mine=++seen;
     try{
-      const k=await crypto.subtle.importKey("raw",un64(r.key),"AES-GCM",false,["decrypt"]),l=await load(r.id,async()=>k);
+      const k=await crypto.subtle.importKey("raw",un64(r.key),"AES-GCM",false,["decrypt"]),l=await load(r.id,async()=>k,r.online&&!await local.get(r.id).catch(()=>null)?online:local);
       if(mine!==seen)return;
-      msg.textContent="";clearLetter();show("read");$("locked").hidden=true;$("back").hidden=false;$("back").textContent="Back to your letters";reveal(l);scrollTo(0,0);
+      msg.textContent="";$("back").textContent="Back to my letters";$("back").dataset.to="mine";reveal(l);
     }catch(e){msg.textContent=e?.say||"That letter couldn't be opened. Try again."}
     finally{o.disabled=false}
   };return o;
 }
-async function load(id,getKey,from=store){
-  const {salt,iv,data}=await from.get(id),key=await getKey(un64(salt));let plain;
+async function load(id,getKey,from){
+  const {salt,iv,data}=await from.get(id),key=await getKey(salt&&un64(salt));let plain;
   try{plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:un64(iv)},key,data)}
   catch{throw{say:"That PIN doesn't match. Check it with the person who sent the letter.",pin:true}}
   return unpack(new Uint8Array(plain));
@@ -199,25 +272,28 @@ async function load(id,getKey,from=store){
 function clearLetter(){
   for(const i of $("opics").querySelectorAll("img"))URL.revokeObjectURL(i.src);
   $("opics").replaceChildren();for(const x of["oto","obody","ofrom","rmsg"])$(x).textContent="";
-  $("opened").hidden=true;$("back").hidden=true;$("locked").hidden=false;$("rpin").value="";
+  $("rpin").value="";
 }
 function reveal(o){
   $("oto").textContent=o.to?"To "+o.to:"";$("obody").textContent=o.body;$("obody").hidden=!o.body.trim();$("ofrom").textContent=o.from?"From "+o.from:"";
   $("opics").replaceChildren(...o.photos.map((u,i)=>picture(u,"Photo "+(i+1)+" in this letter")));
-  $("locked").hidden=true;$("opened").hidden=false;$("opened").classList.add("open");$("opened").focus();
+  show("read");scrollTo(0,0);$("opened").focus({preventScroll:true});
 }
-$("back").onclick=()=>{sealed=null;route()};
+$("back").onclick=()=>{const w=$("back").dataset.to;sealed=null;$("rcode").value="";drawDigits();go(w||"mine")};
 $("rform").onsubmit=async e=>{
   e.preventDefault();if($("openb").disabled)return;
-  const pin=$("rpin").value,code=current,file=sealed?.code===code?{get:()=>sealed}:store,say=t=>$("rmsg").textContent=t;
-  if(!pin){say("Enter the PIN you were given.");return}
+  const pin=$("rpin").value,file=sealed,code=$("rcode").value,mine=seen,say=t=>$("rmsg").textContent=t;
+  if(!file&&!online)return;
+  if(!file&&code.length!==6){say("Enter all 6 numbers of the code.");$("rcode").focus();return}
+  if(!pin){say("Enter the PIN you were given.");$("rpin").focus();return}
   $("openb").disabled=true;say("Opening…");
   try{
-    const mine=seen,o=await load(await idOf(code),salt=>keyOf(pin,code,salt),file);
+    let o;
+    if(file)o=await load("",salt=>keyOf(pin,file.code,salt),{get:()=>file});
+    else{const p=await placeOf(code,pin);o=await load(p.id,async()=>p.key,online)}
     if(mine!==seen)return;
-    $("rpin").value="";say("");reveal(o);
-    if(sealed){$("back").textContent="Write your own letter";$("back").hidden=false}
-  }catch(e){if(code===current){say(e?.say||"The letter couldn't be loaded. Check your connection and try again.");if(e?.pin)$("rpin").select()}}
+    clearLetter();$("back").textContent="Write your own letter";$("back").dataset.to="write";reveal(o);
+  }catch(e){if(mine===seen){say(e?.say||(e?.code==="full"?"The site has reached its limit for today. Try again tomorrow.":"The letter couldn't be loaded. Check your connection and try again."));if(e?.pin)$("rpin").select()}}
   finally{$("openb").disabled=false}
 };
 
@@ -252,8 +328,8 @@ function simplePlan(ask){
   if(plan.pin&&plan.pin.length<4){plan.pin=null;notes.push("A PIN needs at least 4 characters, so give me a longer one.")}
   else if(plan.new&&!plan.pin)notes.push("Tell me a PIN when you're ready, like: use the PIN 2468.");
   const any=plan.new||plan.to||plan.body||plan.from||plan.pin||plan.pictures.length;
-  plan.seal=!!any&&(!!plan.pin||/\bseal\b/i.test(ask))&&plan.pictures.length===wanted.length;
-  if(/\bseal\b/i.test(ask)&&!any)plan.seal=true;
+  plan.seal=!!any&&(!!plan.pin||/\b(?:seal|lock)\b/i.test(ask))&&plan.pictures.length===wanted.length;
+  if(/\b(?:seal|lock)\b/i.test(ask)&&!any)plan.seal=true;
   plan.reply=[any||plan.seal?"Watch the mouse, I'm on it.":"",...notes].filter(Boolean).join(" ")||'Tell me who it\'s for, what it says and the PIN. For example: make a letter to Sam that says "see you at noon" with the PIN 2468 and a picture of a star.';
   return plan;
 }
@@ -339,14 +415,14 @@ $("hform").onsubmit=async e=>{
       catch(err){if(sig.aborted)throw{code:"cancelled"};missed++}
     }
     if(pin&&pin.trim().length>=4){await point($("pin"),"Setting the PIN",sig);await type($("pin"),pin,sig);pinTyped=true}
-    if(missed){say("I couldn't add "+(missed===1?"a picture":"some pictures")+", so I haven't sealed the letter. Ask me to try the picture again, or press Seal letter.");return}
+    if(missed){say("I couldn't add "+(missed===1?"a picture":"some pictures")+", so I haven't locked the letter. Ask me to try the picture again, or press Lock letter.");return}
     if(plan.seal&&$("pin").value){
-      await point($("seal"),"Sealing it",sig);hold(null);
+      await point($("seal"),"Locking it",sig);hold(null);
       $("stop").hidden=true;
-      if(await sealLetter()){await point($(cloud?"copy":"getfile"),cloud?"Your link":"Your letter file",sig);say(cloud?"Sealed. Copy the link and give it to them, and tell them the PIN separately.":"Sealed. Press Download letter file, send them the file, and tell them the PIN separately.")}
-      else say("I couldn't seal it. The note under the button says why.");
+      if(await sealLetter()){await point($(online?"copy":"getfile"),online?"Your code":"Your letter file",sig);say(online?"Locked. Give them the code "+$("code").textContent+", and tell them the PIN separately.":"Locked. Press Download letter file, send them the file, and tell them the PIN separately.")}
+      else say("I couldn't lock it. The note under the button says why.");
     }else if(plan.seal)say("It needs a PIN first. Tell me one, like: use the PIN 2468.");
-    else if(pinTyped)say("It's ready. Read it through, then press Seal letter.");
+    else if(pinTyped)say("It's ready. Read it through, then press Lock letter.");
   }catch(err){
     if(sig.aborted){if(touched)say("Stopped. Everything so far is still in the letter.");else note.textContent="Stopped."}
     else if(touched)say(failed(err));else note.textContent=failed(err);
@@ -375,12 +451,12 @@ $("aform").onsubmit=async e=>{
     await cloud.startAdmin(passcode);
     if(user!==me)return;
     admin=true;await drawAll();
-    $("amsg").textContent="Admin mode is on. Everyone's letters are listed below your own.";$("aform").hidden=true;$("aoff").hidden=false;
+    $("amsg").textContent="Admin mode is on. Everyone's letters are listed in My letters.";$("aform").hidden=true;$("aoff").hidden=false;
   }catch(err){adminOff();$("amsg").textContent=err?.code==="permission-denied"?"That passcode isn't right, or this isn't the owner's account.":"The passcode couldn't be checked. Try again."}
   finally{$("ago").disabled=false}
 };
 async function drawAll(){
-  let rows;try{rows=await cloud.listAll()}
+  let rows;try{rows=(await cloud.listAll()).map(x=>({...x,online:true}))}
   catch(e){if(e?.code==="permission-denied"&&!$("aoff").hidden){adminOff();$("smsg").textContent="Admin mode has turned off. Turn it on again in Settings.";return}throw e}
   if(!admin)return;
   rows.sort((a,b)=>b.at-a.at);
@@ -388,7 +464,7 @@ async function drawAll(){
   $("alist").replaceChildren(...rows.map(x=>{
     const li=document.createElement("li"),d=document.createElement("div"),b=document.createElement("b"),s=document.createElement("small");
     b.textContent=x.to?"To "+x.to:"Letter with no name";
-    s.textContent="By "+(x.by===user?.uid?"you":x.byName||"someone")+", "+new Date(x.at).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"});
+    s.textContent=spaced(x.code)+", by "+(x.by===user?.uid?"you":x.byName||"someone")+", "+new Date(x.at).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"});
     d.append(b,s);li.append(d,openButton(x,$("smsg")));return li}));
 }
 
@@ -419,42 +495,29 @@ $("accb").onclick=async()=>{
 };
 
 // ---------- start
-$("home").onclick=e=>{e.preventDefault();if(!store)return;sealed=null;location.hash="";route()};
 addEventListener("hashchange",route);
 $("signin").addEventListener("close",()=>{$("epass").value=""});
 function words(){
-  $("linkbox").hidden=!cloud;$("getfile").className=cloud?"line main":"main";
-  $("pinnote").textContent="At least 4 characters. Remember it, because the PIN itself isn't saved. "+(cloud?"This site's owner can also open letters in admin mode.":"A longer password is much harder to guess.");
-  $("donenote").textContent=cloud?"Tell them the PIN separately, not in the same message as the link. They don't need an account. The letter file is another way to send it, and opens in Chrome on a computer.":"Send them the file, for example by email, and tell them the PIN separately. They open it in Chrome on a computer and don't need an account.";
+  $("codebox").hidden=!online;$("getfile").hidden=!!online;
+  $("pinnote").textContent="At least 4 characters. Remember it, because the PIN itself isn't saved. "+(online?"This site's owner can also open letters.":"A longer password is much harder to guess.");
+  $("donenote").textContent=online?"They go to this website, press Open letter, and type the code and the PIN. Tell them the PIN separately.":"Send them the file, for example by email, and tell them the PIN separately. They open it in Chrome on a computer and don't need an account.";
+  $("filenote").textContent=online?"Got a letter file instead?":"Choose the letter file someone sent you, then enter its PIN.";
+  $("acct").textContent=user?"Signed in as "+(user.email||user.displayName||"you")+". You can see your letters on any device where you sign in.":online?"Locked letters are stored online so their codes work anywhere. Your list of letters is kept in this browser.":"Letters are saved in this browser on this computer. Clearing your browsing data deletes them, so keep the letter files you care about.";
   $("helpnote").textContent=ai?"Your request and this draft go to Claude so it can write the letter. Pictures are drawings, not photos.":"This helper fills in what you tell it, all on your device. It can draw "+CAN+".";
   const egs=ai?["Write a birthday letter to my best friend with the PIN 2468 and a picture of a chocolate cake","Make a secret mission letter with the password moonlight and a picture of a treasure map"]:["Make a birthday letter to my best friend with the PIN 2468 and a picture of a cake",'Make a letter to Sam that says "meet me at the old oak tree" with the password moonlight and a picture of a star'];
   egs.forEach((t,i)=>{$("egs").children[i].textContent=t});
 }
-async function startCloud(){
-  if(!/^https?:$/.test(location.protocol))return false;
-  let config;try{config=await import("./config.js")}catch{return false}
-  if(!config.firebaseConfig?.projectId||config.firebaseConfig.projectId.startsWith("PASTE_"))return false;
-  cloud=store=await import("./cloud.js");drawWays(config.signInWith);
+async function startAccounts(){
+  if(!online||!CONFIG.signInWith?.length||!/^https?:$/.test(location.protocol))return;
+  try{cloud=await import("./cloud.js")}catch(e){console.error(e);return}
+  cloud.start(CONFIG);drawWays(CONFIG.signInWith);
   cloud.onUser(u=>{
     run?.abort();user=u;adminOff();$("smsg").textContent="";
     $("signb").hidden=!!u;$("adminbox").hidden=!u;$("accb").hidden=false;$("accb").textContent=u?"Sign out":"Sign in";
-    $("acct").textContent=u?"Signed in as "+(u.email||u.displayName||"you")+". Your letters are saved to this account.":"You aren't signed in. Sign in to save letters. Opening a letter someone sent you doesn't need an account.";
-    if(!u&&!$("back").hidden&&!sealed)route();
-    refresh();
+    if(!u&&!$("read").hidden&&!sealed)route();
+    words();refresh();
   });
   fetch("/api/helper").then(r=>r.ok?r.json():{}).then(o=>{ai=o.on===true;words()}).catch(()=>{});
-  return true;
 }
-(async()=>{
-  if(!crypto.subtle||!window.indexedDB)return info("Open this in Chrome on a computer","This app can't unlock letters here. Save the file to a computer, then open it in Chrome.");
-  if(sealed)route();
-  try{
-    if(!await startCloud()){
-      store=local;user={uid:"local"};
-      $("acct").textContent="You don't need an account here. Letters are saved in this browser on this computer. Clearing your browsing data deletes them, so keep the letter files you care about.";
-      refresh();
-    }
-  }catch(e){console.error(e);if(!sealed)info("The site couldn't load","Check your connection, then reload the page.");return}
-  words();
-  if(!sealed)route();
-})();
+if(!crypto.subtle||!window.indexedDB)info("Open this in Chrome on a computer","This app can't unlock letters here. Save the file to a computer, then open it in Chrome.");
+else{ready=true;words();route();refresh();startAccounts()}

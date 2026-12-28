@@ -2,7 +2,10 @@
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { start } from "./server.js";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
+import { start, withCodes } from "./server.js";
 const shots = process.env.SHOTS;
 
 export default async function run(log) {
@@ -35,36 +38,47 @@ export default async function run(log) {
   const has = (p, id, re) => p.waitForFunction(([i, s]) => new RegExp(s).test(document.getElementById(i).textContent), [id, re.source]);
   const signUp = async (p, email) => { await p.click("#signb"); await p.fill("#email", email); await p.fill("#epass", "hunter22"); await p.click("#enew"); await p.waitForSelector("#signin", { state: "hidden" }); };
   try {
-    const a = page = await visit(); await a.goto(URL0); await has(a, "helpnote", /go to Claude/);
-    await a.fill("#to", "Maya"); await a.fill("#body", "Meet me by the old oak.\n<b>shh</b>"); await a.fill("#pin", "4821");
-    await a.click("#seal"); await a.waitForSelector("#signin[open]");
-    if (shots) await a.screenshot({ path: shots + "/s1.png" });
-    await a.click("#six"); await signUp(a, "maya@example.com");
-    ok("a draft survives signing up", (await a.inputValue("#body")).includes("old oak"));
-    await a.evaluate(async () => { // a noisy picture, so the letter needs several parts
-      const c = document.createElement("canvas"); c.width = 1400; c.height = 1400; const g = c.getContext("2d"), d = g.createImageData(1400, 1400);
-      for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : Math.random() * 255;
-      g.putImageData(d, 0, 0); const b = await new Promise((r) => c.toBlob(r)), t = new DataTransfer(), f = document.getElementById("files");
-      t.items.add(new File([b], "a.png", { type: "image/png" })); f.files = t.files; f.dispatchEvent(new Event("change"));
+    const a = page = await visit(); await a.goto(URL0); await a.waitForSelector("#write:not([hidden])");
+    await a.fill("#to", "Maya Fernsby"); await a.fill("#body", "Bring the purple umbrella.\n<b>shh</b>"); await a.fill("#pin", "4821");
+    await a.evaluate(async () => { // three noisy photos, far more than one online letter can hold
+      const t = new DataTransfer(), f = document.getElementById("files");
+      for (let n = 0; n < 3; n++) {
+        const c = document.createElement("canvas"); c.width = c.height = 1400; const g = c.getContext("2d"), d = g.createImageData(1400, 1400);
+        for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : Math.random() * 255;
+        g.putImageData(d, 0, 0); t.items.add(new File([await new Promise((r) => c.toBlob(r))], n + ".png", { type: "image/png" }));
+      }
+      f.files = t.files; f.dispatchEvent(new Event("change"));
     });
-    await a.waitForSelector("#pics img"); await a.click("#seal"); await a.waitForSelector("#done:not([hidden])");
-    const link = await a.inputValue("#link"); await a.waitForSelector("#list li");
-    const stored = await (await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${process.env.GCLOUD_PROJECT}/databases/(default)/documents/keys`, { headers: { authorization: "Bearer owner" } })).json();
-    const mine = stored.documents.find((d) => d.fields.to.stringValue === "Maya");
-    ok("the photo was split into parts", +mine.fields.parts.integerValue > 1);
-    ok("neither the PIN nor the text is stored", !JSON.stringify(stored).includes("4821") && !JSON.stringify(stored).includes("old oak"));
+    await a.waitForFunction(() => document.querySelectorAll("#pics img").length === 3); if (shots) await a.screenshot({ path: shots + "/s0.png" });
+    await a.click("#seal"); await a.waitForSelector("#done:not([hidden])"); await a.waitForSelector("#list li", { state: "attached" });
+    const code = await a.innerText("#code"); if (shots) { await a.waitForTimeout(400); await a.screenshot({ path: shots + "/s1.png" }); }
+    ok("locking gives a 6-number code, no account and no file", /^\d{3} \d{3}$/.test(code) && await a.isHidden("#getfile"));
+    const base = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${process.env.GCLOUD_PROJECT}/databases/(default)/documents/`, asAdmin = { headers: { authorization: "Bearer owner" } };
+    const kept = JSON.stringify([await (await fetch(base + "keys", asAdmin)).json(), await (await fetch(base + "letters", asAdmin)).json()]);
+    ok("neither the PIN nor the text is stored", !/"4821"|purple umbrella/.test(kept) && kept.includes("Maya Fernsby"));
 
-    const g = await visit({ width: 390, height: 800 }); await g.goto(link); await g.fill("#rpin", "0000"); await g.click("#openb"); await has(g, "rmsg", /doesn't match/);
-    ok("a wrong PIN shows nothing", await g.isHidden("#opened"));
-    await g.fill("#rpin", "4821"); await g.click("#openb"); await g.waitForSelector("#opened:not([hidden])");
-    ok("a guest opens it with the PIN, no account", (await g.innerText("#obody")).includes("<b>shh</b>") && await g.evaluate(() => document.querySelector("#opics img").decode().then(() => true)));
-    ok("nothing is wider than a phone", await g.evaluate(() => document.documentElement.scrollWidth <= 390));
+    const read = async (p, c, pin) => { await p.fill("#rcode", c); await p.fill("#rpin", pin); await p.click("#openb"); };
+    const g = await visit({ width: 390, height: 800 }); await g.goto(URL0); await g.click('nav a[data-view="open"]');
+    await g.click("#openb"); await has(g, "rmsg", /all 6 numbers/); await g.locator("#rcode").pressSequentially(code.replace(" ", "")); ok("typing 6 numbers moves on to the PIN", await g.evaluate(() => document.activeElement.id === "rpin")); if (shots) await g.screenshot({ path: shots + "/s2.png" });
+    await read(g, code, "0000"); await has(g, "rmsg", /No letter matches/); await read(g, code === "111 111" ? "222222" : "111111", "4821"); await g.waitForTimeout(200); await has(g, "rmsg", /No letter matches/); ok("a wrong PIN or code shows nothing", await g.isHidden("#read"));
+    await read(g, code, "4821"); await g.waitForSelector("#read:not([hidden])");
+    ok("another device opens it with the code and PIN", (await g.innerText("#obody")).includes("<b>shh</b>") && await g.evaluate(async () => { const i = [...document.querySelectorAll("#opics img")]; await Promise.all(i.map((x) => x.decode())); return i.length === 3 && i.every((x) => x.naturalWidth >= 300); }));
+    if (shots) await g.screenshot({ path: shots + "/s3.png" });
+    for (const v of ["write", "open", "mine"]) { await g.evaluate((v) => { location.hash = v; }, v); await g.waitForSelector(`#${v}:not([hidden])`); ok(v + " fits a phone", await g.evaluate(() => document.documentElement.scrollWidth <= 390)); }
 
-    await a.click("#list li button"); await a.waitForSelector("#opened:not([hidden])"); ok("the writer opens it without the PIN", true); await a.click("#back");
-    await a.fill("#ask", "birthday letter"); await a.click("#send"); await a.waitForFunction(() => /^Sealed/.test(document.querySelector("#log").lastElementChild.textContent), null, { timeout: 20000 });
-    const plan = asked.find((q) => q.output_config.format), draw = asked.find((q) => !q.output_config.format);
-    ok("the helper writes, draws and seals", (await a.locator("#list li").count()) === 2 && draw.messages[0].content === "a red balloon" && plan.messages[0].content.includes("birthday letter"));
-    if (shots) await a.screenshot({ path: shots + "/s2.png", fullPage: true });
+    const dir = await mkdtemp(tmpdir() + "/letters-"), file = dir + "/Secret letters.html"; await writeFile(file, await withCodes());
+    const f = await visit(); await f.goto(pathToFileURL(file).href + "#open"); await read(f, code, "4821"); await f.waitForSelector("#read:not([hidden])"); ok("the downloaded HTML file opens codes too", (await f.innerText("#obody")).includes("purple umbrella")); await rm(dir, { recursive: true });
+
+    await a.reload(); await a.click('nav a[data-view="mine"]'); await a.waitForSelector("#list li"); if (shots) await a.screenshot({ path: shots + "/s4.png" });
+    ok("My letters shows the code", (await a.innerText("#list")).includes(code)); await a.click("#list li button"); await a.waitForSelector("#read:not([hidden])"); ok("the writer opens it without the PIN", true); await a.click("#back");
+
+    await a.click('nav a[data-view="write"]'); await a.fill("#body", "a draft"); await signUp(a, "maya@example.com"); ok("a draft survives signing up", (await a.inputValue("#body")) === "a draft"); await has(a, "helpnote", /go to Claude/);
+    await a.fill("#ask", "birthday letter"); await a.click("#send"); await a.waitForFunction(() => /^Drawing/.test(document.querySelector("#mouse span").textContent)); if (shots) { await a.waitForTimeout(700); await a.screenshot({ path: shots + "/s5.png" }); }
+    await a.waitForFunction(() => /^Locked/.test(document.querySelector("#log").lastElementChild.textContent), null, { timeout: 20000 });
+    const plan = asked.find((q) => q.output_config.format), draw = asked.find((q) => !q.output_config.format), code2 = await a.innerText("#code");
+    ok("the helper writes, draws, locks and says the code", (await a.innerText("#log p:last-child")).includes(code2) && draw.messages[0].content === "a red balloon" && plan.messages[0].content.includes("birthday letter"));
+    const m = await visit(); await m.goto(URL0); await m.click("#signb"); await m.fill("#email", "maya@example.com"); await m.fill("#epass", "hunter22"); await m.click("#ein"); await m.waitForSelector("#signin", { state: "hidden" }); await m.click('nav a[data-view="mine"]'); await m.waitForSelector("#list li"); await m.click("#list li button"); await m.waitForSelector("#read:not([hidden])");
+    ok("signed-in letters show up on another device", (await m.innerText("#oto")) === "To Leo");
     await a.fill("#ask", "REFUSE"); await a.click("#send"); await has(a, "log", /can't help with that one/); ok("a refusal is explained", true);
     const forged = await fetch(URL0 + "api/helper", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer a.b.c" }, body: '{"kind":"draw","what":"x"}' });
     ok("the helper refuses a made-up sign-in", forged.status === 401);
@@ -81,13 +95,14 @@ export default async function run(log) {
     await fetch(oobCodes.find((c) => c.email === "owner@example.com").oobLink); await o.click("#accb"); await has(o, "accb", /Sign in/);
     await o.click("#accb"); await o.fill("#email", "owner@example.com"); await o.fill("#epass", "hunter22"); await o.click("#ein"); await o.waitForSelector("#signin", { state: "hidden" });
     await o.click("#gear"); await o.fill("#acode", "1111"); await o.click("#ago"); await has(o, "amsg", /isn't right/); ok("a wrong passcode is refused", await o.isHidden("#all"));
-    await o.fill("#acode", "4455"); await o.click("#ago"); await o.waitForSelector("#aoff:not([hidden])"); if (shots) await o.screenshot({ path: shots + "/s3.png" }); await o.click("#setx");
-    await o.locator("#alist li", { hasText: "To Maya" }).locator("button").click(); await o.waitForSelector("#opened:not([hidden])");
-    ok("the owner opens someone else's letter", (await o.innerText("#obody")).includes("old oak")); await o.click("#back");
+    await o.fill("#acode", "4455"); await o.click("#ago"); await o.waitForSelector("#aoff:not([hidden])"); if (shots) await o.screenshot({ path: shots + "/s3.png" }); await o.click("#setx"); await o.click('nav a[data-view="mine"]');
+    await o.locator("#alist li", { hasText: "To Maya" }).locator("button").click(); await o.waitForSelector("#read:not([hidden])");
+    ok("the owner opens someone else's letter", (await o.innerText("#obody")).includes("purple umbrella")); await o.click("#back");
 
-    const row = a.locator("#list li", { hasText: "To Maya" }).locator(".line"); await row.click(); await row.click(); await has(a, "smsg", /deleted/);
-    await g.reload(); await g.fill("#rpin", "4821"); await g.click("#openb"); await has(g, "rmsg", /isn't here/); ok("a deleted letter's link stops working", true);
-    await a.click("#gear"); await a.click("#accb"); await has(a, "none", /Sign in to save/); ok("signing out clears the list", (await a.locator("#list li").count()) === 0);
+    await a.click('nav a[data-view="mine"]'); const row = a.locator("#list li", { hasText: "To Maya" }).locator("button", { hasText: "Delete" }); await row.click(); await a.locator("#list button", { hasText: "Delete for good" }).click(); await has(a, "smsg", /deleted/);
+    await g.click('nav a[data-view="open"]'); await read(g, code, "4821"); await has(g, "rmsg", /No letter matches/); ok("a deleted letter's code stops working", true);
+    ok("and its contents are gone", !JSON.stringify(await (await fetch(base + "keys", asAdmin)).json()).includes("Maya Fernsby"));
+    await a.click("#gear"); await a.click("#accb"); await has(a, "accb", /Sign in/); ok("signing out keeps this browser's own list", (await a.locator("#list li").count()) === 1);
     ok("no page errors " + errors.join("; "), !errors.length);
   } catch (e) { bad++; log("FAIL browser: " + e.message.split("\n").slice(0, 4).join(" | ") + " " + errors.join("; ") + " | helper said: " + (await page?.innerText("#log").catch(() => "")) + " | page said: " + (await page?.innerText("#wmsg").catch(() => ""))); }
   await browser.close(); site.close(); claude.close();

@@ -1,7 +1,7 @@
 // The letter helper's server side. It keeps the Claude key secret, only answers people who are
 // signed in, and stops at the daily limit set in firestore.rules.
 import Anthropic from "@anthropic-ai/sdk";
-import { firebaseConfig } from "../docs/config.js";
+import firebaseConfig from "../src/config.js";
 
 const MODEL = "claude-opus-5-6";
 const DAILY_LIMIT = 20; // keep the same as in firestore.rules

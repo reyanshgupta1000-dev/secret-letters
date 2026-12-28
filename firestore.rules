@@ -12,38 +12,34 @@ service cloud.firestore {
       return isOwner() && get(/databases/$(db)/documents/adminSessions/$(request.auth.uid)).data.at
         > request.time - duration.value(1, 'h');
     }
-    function writing(id) {
-      return signedIn() && getAfter(/databases/$(db)/documents/keys/$(id)).data.by == request.auth.uid;
-    }
-    function wrote(id) {
-      return signedIn() && get(/databases/$(db)/documents/keys/$(id)).data.by == request.auth.uid;
-    }
+    // Deleting a letter wipes it, for whoever holds its delete token.
+    function wiped() { return request.resource.data.keys().hasOnly(['gone', 'tok']) && request.resource.data.gone == true; }
 
-    // Locked letters. Anyone with the link can fetch one, but nobody can list them.
+    // Locked letters. One can be fetched by its exact place, which takes both the code and the PIN
+    // to work out. Nobody can list them.
     match /letters/{id} {
       allow get: if true;
-      allow create: if id.matches('^[0-9a-f]{32}$') && writing(id)
-        && request.resource.data.keys().hasOnly(['v', 'salt', 'iv', 'parts'])
-        && request.resource.data.parts is int && request.resource.data.parts <= 20;
-      allow delete: if wrote(id);
-      match /parts/{part} {
-        allow get: if true;
-        allow create: if part.matches('^p1?[0-9]$') && writing(id)
-          && request.resource.data.keys().hasOnly(['d'])
-          && request.resource.data.d is bytes && request.resource.data.d.size() <= 700000;
-        allow delete: if wrote(id);
-      }
+      allow create: if id.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasOnly(['v', 'iv', 'd', 'del'])
+        && request.resource.data.v == 2 && request.resource.data.iv.size() == 16
+        && request.resource.data.d is bytes && request.resource.data.d.size() <= 1000000
+        && request.resource.data.del.matches('^[0-9a-f]{64}$')
+        && existsAfter(/databases/$(db)/documents/keys/$(id));
+      allow update: if wiped() && hashing.sha256(request.resource.data.tok).toHexString().lower() == resource.data.del;
     }
 
-    // The key to each letter: for its writer, and for the owner in admin mode.
+    // Each letter's key: for its writer if they signed in, and for the owner in admin mode.
     match /keys/{id} {
       allow read: if signedIn() && (resource.data.by == request.auth.uid || adminOn());
-      allow create: if signedIn() && id.matches('^[0-9a-f]{32}$')
-        && request.resource.data.by == request.auth.uid
-        && request.resource.data.keys().hasOnly(['by', 'byName', 'code', 'key', 'parts', 'to', 'photos', 'at'])
+      allow create: if id.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasOnly(['by', 'byName', 'code', 'key', 'tok', 'to', 'photos', 'at'])
+        && request.resource.data.by == (signedIn() ? request.auth.uid : null)
         && request.resource.data.to.size() <= 80 && request.resource.data.byName.size() <= 200
-        && request.resource.data.code.size() == 26 && request.resource.data.key.size() == 44;
-      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+        && request.resource.data.code.matches('^[0-9]{6}$') && request.resource.data.key.size() == 44
+        && request.resource.data.tok.size() == 26
+        && request.resource.data.photos is int && request.resource.data.at is int
+        && existsAfter(/databases/$(db)/documents/letters/$(id));
+      allow update: if wiped() && request.resource.data.tok == resource.data.tok;
     }
 
     // Holds the owner's email and passcode. Only editable in the Firebase console.

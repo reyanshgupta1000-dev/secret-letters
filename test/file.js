@@ -1,6 +1,6 @@
 // Opens docs/index.html the way people do: by double-clicking it, and from a plain web host.
 import http from "node:http";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,7 +9,9 @@ const shots = process.env.SHOTS;
 let chromium;
 try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { console.log("file: skipped, Playwright isn't installed"); process.exit(0); }
 const page = fileURLToPath(new URL("../docs/index.html", import.meta.url)), dir = await mkdtemp(tmpdir() + "/letters-");
-const html = await readFile(page);
+// letter files are what the page uses until it has Firebase settings
+const html = (await readFile(page, "utf8")).replace(/^const CONFIG=.*;$/m, "const CONFIG=null;");
+const plain = `${dir}/index.html`; await writeFile(plain, html);
 // a host with nothing but the one file
 const host = http.createServer((q, r) => (q.url === "/" ? r.writeHead(200, { "content-type": "text/html" }).end(html) : r.writeHead(404).end()));
 await new Promise((ok) => host.listen(3200, "127.0.0.1", ok));
@@ -27,7 +29,7 @@ const grab = async (p, button, name) => { const [d] = await Promise.all([p.waitF
 
 async function whole(start, tag) {
   const a = await visit(); await a.goto(start); await a.waitForSelector("#write:not([hidden])");
-  ok(tag + ": opens ready to write, no sign-in", await a.isHidden("#signb") && await a.isHidden("#linkbox"));
+  ok(tag + ": opens ready to write, no sign-in", await a.isHidden("#signb") && await a.isHidden("#codebox"));
   await a.fill("#to", "Maya Fernsby"); await a.fill("#body", "Bring the purple umbrella.\n<b>shh</b> </script><!-- $& "); await a.fill("#from", "Kai");
   await a.evaluate(async () => {
     const c = document.createElement("canvas"); c.width = 1400; c.height = 1400; const g = c.getContext("2d"), d = g.createImageData(1400, 1400);
@@ -40,30 +42,32 @@ async function whole(start, tag) {
   const [letter, name] = await grab(a, a.locator("#getfile"), tag + "-letter.html"), raw = await readFile(fileURLToPath(letter), "utf8");
   ok(tag + ": the letter file hides the words and the PIN", name === "Secret letter.html" && ["purple umbrella", "Maya Fernsby", '"4821"'].every((t) => !raw.includes(t)) && raw.includes('"salt":"'));
 
-  const g = await visit({ width: 390, height: 800 }); await g.goto(letter); await g.waitForSelector("#read:not([hidden])");
-  await g.fill("#rpin", "0000"); await g.click("#openb"); await has(g, "rmsg", /doesn't match/); ok(tag + ": a wrong PIN shows nothing", await g.isHidden("#opened"));
-  await g.fill("#rpin", "4821"); await g.click("#openb"); await g.waitForSelector("#opened:not([hidden])");
+  const g = await visit({ width: 390, height: 800 }); await g.goto(letter); await g.waitForSelector("#pinin:not([hidden])");
+  await g.fill("#rpin", "0000"); await g.click("#openb"); await has(g, "rmsg", /doesn't match/); ok(tag + ": a wrong PIN shows nothing", await g.isHidden("#read"));
+  await g.fill("#rpin", "4821"); await g.click("#openb"); await g.waitForSelector("#read:not([hidden])");
   ok(tag + ": the right PIN shows the letter and photo", (await g.innerText("#obody")).includes("<b>shh</b> </script><!-- $&") && await g.evaluate(() => document.querySelector("#opics img").decode().then(() => true)));
   await g.click("#back"); await g.waitForSelector("#write:not([hidden])"); ok(tag + ": the reader can write their own, on a phone too", (await g.locator("#list li").count()) === 0 && await g.evaluate(() => document.documentElement.scrollWidth <= 390));
   if (shots) await g.screenshot({ path: `${shots}/${tag}2.png` });
 
-  await a.reload(); await a.waitForSelector("#list li"); await a.click("#list li button"); await a.waitForSelector("#opened:not([hidden])"); ok(tag + ": saved letters are there after a reload", (await a.innerText("#oto")) === "To Maya Fernsby"); await a.click("#back");
+  const k = await visit(); await k.goto(start); await k.click('nav a[data-view="open"]'); ok(tag + ": no code box without online storage", await k.isHidden("#codein")); await k.setInputFiles("#lfile", fileURLToPath(letter)); await k.fill("#rpin", "4821"); await k.click("#openb"); await k.waitForSelector("#read:not([hidden])"); ok(tag + ": Open letter takes a letter file", (await k.innerText("#obody")).includes("purple umbrella"));
+
+  await a.reload(); await a.click('nav a[data-view="mine"]'); await a.waitForSelector("#list li"); await a.click("#list li button"); await a.waitForSelector("#read:not([hidden])"); ok(tag + ": saved letters are there after a reload", (await a.innerText("#oto")) === "To Maya Fernsby"); await a.click("#back");
   const [again] = await grab(a, a.locator("#list li button", { hasText: "Get file" }), tag + "-again.html"); ok(tag + ": the file can be saved again later", (await readFile(fileURLToPath(again), "utf8")) === raw);
 
-  await a.fill("#ask", "make me a message with a passcode of 1234 and a image of a heart and says i miss you"); await a.click("#send");
+  await a.click('nav a[data-view="write"]'); await a.fill("#ask", "make me a message with a passcode of 1234 and a image of a heart and says i miss you"); await a.click("#send");
   await a.waitForFunction(() => /^Drawing/.test(document.querySelector("#mouse span").textContent)); if (shots) { await a.waitForTimeout(700); await a.screenshot({ path: `${shots}/${tag}3.png` }); }
-  await a.waitForFunction(() => /^Sealed/.test(document.querySelector("#log").lastElementChild.textContent), null, { timeout: 30000 });
-  const [byHelper] = await grab(a, a.locator("#getfile"), tag + "-helper.html"), h = await visit(); await h.goto(byHelper); await h.fill("#rpin", "1234"); await h.click("#openb"); await h.waitForSelector("#opened:not([hidden])");
+  await a.waitForFunction(() => /^Locked/.test(document.querySelector("#log").lastElementChild.textContent), null, { timeout: 30000 });
+  const [byHelper] = await grab(a, a.locator("#getfile"), tag + "-helper.html"), h = await visit(); await h.goto(byHelper); await h.fill("#rpin", "1234"); await h.click("#openb"); await h.waitForSelector("#read:not([hidden])");
   ok(tag + ": the helper's letter has its words and picture", (await h.innerText("#obody")) === "I miss you." && (await h.locator("#opics img").count()) === 1); if (shots) await h.screenshot({ path: `${shots}/${tag}4.png` });
 
-  await a.click("#gear"); await a.click("label:has(#mode-dark)"); ok(tag + ": admin and accounts are hidden", await a.isHidden("#adminbox") && await a.isHidden("#accb")); await a.click("#setx");
+  await a.click("#gear"); await a.click("label:has(#mode-dark)"); ok(tag + ": admin and accounts are hidden", await a.isHidden("#adminbox") && await a.isHidden("#accb")); await a.click("#setx"); if (shots) await a.screenshot({ path: `${shots}/${tag}5.png` });
   const [site, siteName] = await grab(a, a.locator("#getsite"), tag + "-site.html"), copy = await readFile(fileURLToPath(site), "utf8");
   const z = await visit(); await z.goto(site); await z.waitForSelector("#write:not([hidden])");
   ok(tag + ": the downloaded website works and holds no letters", siteName === "Secret letters.html" && !copy.includes('"salt":"') && (await z.locator("#list li").count()) === 0);
   const [copy2] = await grab(z, z.locator("#getsite"), tag + "-site2.html"); ok(tag + ": and can download itself", (await readFile(fileURLToPath(copy2), "utf8")) === copy);
-  const row = a.locator("#list li", { hasText: "To Maya" }).locator(".line"); await row.click(); await row.click(); await has(a, "smsg", /deleted/); ok(tag + ": deleting works", (await a.locator("#list li").count()) === 1);
+  const row = a.locator("#list li", { hasText: "To Maya" }).locator("button", { hasText: "Delete" }); await a.click('nav a[data-view="mine"]'); await row.click(); await row.click(); await has(a, "smsg", /deleted/); ok(tag + ": deleting works", (await a.locator("#list li").count()) === 1);
 }
-try { await Promise.all([whole(pathToFileURL(page).href, "file"), whole("http://127.0.0.1:3200/", "web")]); } catch (e) { bad++; console.log("FAIL " + e.message.split("\n").slice(0, 4).join(" | ")); }
+try { await Promise.all([whole(pathToFileURL(plain).href, "file"), whole("http://127.0.0.1:3200/", "web")]); } catch (e) { bad++; console.log("FAIL " + e.message.split("\n").slice(0, 4).join(" | ")); }
 ok("no page errors " + errors.join("; "), !errors.length);
 ok("nothing loads from the internet " + outside.slice(0, 3).join(" "), !outside.length);
 await browser.close(); host.close(); await rm(dir, { recursive: true });
