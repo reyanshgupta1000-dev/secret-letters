@@ -7,7 +7,7 @@ Write a letter, add photos, lock it with a PIN and give it to someone.
 Download `docs/index.html` and double-click it. It opens in Chrome and works without an account or any setup.
 
 - **Download website** saves a fresh copy of the whole site as one HTML file, without your letters.
-- The helper fills in what you tell it and can draw a few pictures. It doesn't use AI unless you set that up.
+- The helper writes letters and makes pictures with [Pollinations](https://pollinations.ai), a free AI service that needs no account or key. Its limits when this was written: 100 texts a day and one picture every 45 seconds for each internet connection. When it's busy or gone, the helper uses its own simple letters and drawings. You can turn AI off in Settings.
 
 The same file is also a website. Put it on any web host and it works the same way.
 
@@ -30,6 +30,8 @@ Both need the PIN. Neither needs an account.
 After locking a letter, **Share** opens your device's share menu (Messages, email and so on) and **Copy link** copies a link to paste anywhere. The link fills in the secret word and asks for the PIN. You can also let the link open the letter without the PIN; then anyone who gets that link can read it, until you delete the letter.
 
 Without Firebase, links still work for letters with no photos, up to roughly 5,000 letters and spaces: the locked letter is inside the link itself. Those links can't be taken back. Letters with photos are sent as files.
+
+You can leave a hint for the PIN. It isn't locked: anyone who has the link or the file can read it. With secret words, the hint is only shown to people who use the link.
 
 Links made from a downloaded copy of the site use the `site` address in `src/config.js`.
 
@@ -58,7 +60,7 @@ Secret words need a small online database. [Firebase](https://console.firebase.g
 
 Admin mode needs both your account and the passcode, and turns off after an hour.
 
-## Turn on the AI helper (optional, costs money)
+## Use Claude for the helper instead (optional, costs money)
 
 1. Create an API key in the [Claude Console](https://platform.claude.com) and set a monthly spending limit there.
 2. GitHub Pages can't run the AI helper, so host the site on [Vercel](https://vercel.com) instead: import this repository and press **Deploy**. Then, under **Settings > Environment Variables**, add `ANTHROPIC_API_KEY` with that key, then redeploy.
@@ -73,6 +75,7 @@ The helper uses Claude Opus 5.6, which needs 30-day data retention on your Claud
 - With secret words, the word and the PIN together decide where a letter is stored, so the word alone finds nothing. Someone who knows or guesses the word can still try PINs, so a longer password is safer than four digits.
 - The key to each letter is stored where only its signed-in writer and the site's owner can read it. The page tells writers that the owner can open letters. Keep that note if you change the design.
 - The secret word, the name in "To" and a signed-in writer's name or email are stored next to the key, unencrypted, for the same two people.
+- With the free AI on, what people ask the helper goes to Pollinations, and so does the letter when they ask for changes. The page takes out the PIN, secret word and hint first. Nothing is sent unless someone uses the helper.
 - Someone who has a letter file, or a link with the letter inside, can keep guessing its PIN, and you can't take it back.
 - With an API key set, what people type to the helper goes to Claude. Without one, it stays on their device.
 

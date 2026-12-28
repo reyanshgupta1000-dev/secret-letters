@@ -28,6 +28,8 @@
 <label for="pin">Set a PIN or password</label>
 <div class="pair"><input id="pin" type="password" autocomplete="new-password" maxlength="64"><button type="button" class="soft" id="eye" aria-pressed="false">Show</button></div>
 <p id="pinnote" class="note"></p>
+<label for="hint">Leave a hint for the PIN (optional)</label><input id="hint" maxlength="120" placeholder="Like: the year we met">
+<p class="note" id="hintnote"></p>
 <button class="main" id="seal">Lock letter</button></div>
 <div id="done" hidden><h2 tabindex="-1" id="doneh">Your letter is locked</h2>
 <div id="codebox"><p class="over">Give them this secret word</p><output id="code"></output><button type="button" class="white" id="copy">Copy</button></div>
@@ -43,6 +45,7 @@
 <form id="rform" class="card slim" autocomplete="off">
 <div id="codein"><label for="rcode">Secret word or sentence</label><input id="rcode" class="big" autocomplete="off" autocapitalize="none" maxlength="100"></div>
 <div id="pinin"><label for="rpin">PIN or password</label><input id="rpin" type="password" autocomplete="off" maxlength="64">
+<p id="rhint" hidden><b>Hint</b><span></span></p>
 <button class="main" id="openb">Open letter</button></div><p class="msg" id="rmsg" role="alert"></p>
 <div id="filein"><p class="note" id="filenote"></p><label class="pick">Choose a letter file<input type="file" id="lfile" accept=".html,text/html" aria-label="Choose a letter file"></label></div>
 </form></section>
@@ -66,6 +69,7 @@
 
 <dialog id="settings" aria-labelledby="seth"><h2 id="seth">Settings</h2>
 <h3 id="modeh">Appearance</h3><fieldset class="modes" aria-labelledby="modeh"><label><input type="radio" name="mode" id="mode-auto" value="">Automatic</label><label><input type="radio" name="mode" id="mode-light" value="light">Light</label><label><input type="radio" name="mode" id="mode-dark" value="dark">Dark</label></fieldset>
+<div id="smartbox"><h3>Letter helper</h3><label class="tick"><input type="checkbox" id="smart">Use free online AI to write and draw</label><p class="note">When it's off, the helper stays on your device and uses its own letters and drawings.</p></div>
 <h3>Where letters are saved</h3><p id="acct"></p><button type="button" class="soft" id="accb" hidden>Sign in</button>
 <div id="adminbox" hidden><h3>Admin mode</h3><p>See and open every letter on this site without its PIN. It only works on the site owner's account, and turns off after an hour.</p>
 <form id="aform" autocomplete="off" class="pair"><input id="acode" type="password" autocomplete="off" aria-label="Admin passcode" placeholder="Admin passcode"><button id="ago">Turn on</button></form>
