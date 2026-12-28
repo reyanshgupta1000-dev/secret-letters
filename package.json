@@ -8,13 +8,13 @@
     "test:cloud": "firebase emulators:exec --project demo-letters \"node test/run.js\""
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0"
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@fontsource/kalam": "^6.0.0",
+    "@fontsource/nunito-sans": "^6.0.1",
+    "@fontsource/yeseva-one": "^6.0.1"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
-    "@fontsource/kalam": "^6.0.0",
-    "@fontsource/nunito-sans": "^6.0.1",
-    "@fontsource/yeseva-one": "^6.0.1",
     "firebase": "^13.5.1",
     "firebase-tools": "^15.40.0"
   },
