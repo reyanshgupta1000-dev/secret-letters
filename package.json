@@ -2,14 +2,19 @@
   "name": "secret-letters",
   "version": "1.0.0",
   "scripts": {
-    "dev": "firebase emulators:exec --project demo-letters \"node test/dev.js\"",
-    "test": "firebase emulators:exec --project demo-letters \"node test/run.js\""
+    "build": "node build.js",
+    "dev": "node build.js && firebase emulators:exec --project demo-letters \"node test/dev.js\"",
+    "test": "node build.js --check && node test/file.js && npm run test:cloud",
+    "test:cloud": "firebase emulators:exec --project demo-letters \"node test/run.js\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
+    "@fontsource/kalam": "^6.0.0",
+    "@fontsource/nunito-sans": "^6.0.1",
+    "@fontsource/yeseva-one": "^6.0.1",
     "firebase": "^13.5.1",
     "firebase-tools": "^15.40.0"
   },

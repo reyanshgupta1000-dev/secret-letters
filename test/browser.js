@@ -35,7 +35,7 @@ export default async function run(log) {
   const has = (p, id, re) => p.waitForFunction(([i, s]) => new RegExp(s).test(document.getElementById(i).textContent), [id, re.source]);
   const signUp = async (p, email) => { await p.click("#signb"); await p.fill("#email", email); await p.fill("#epass", "hunter22"); await p.click("#enew"); await p.waitForSelector("#signin", { state: "hidden" }); };
   try {
-    const a = page = await visit(); await a.goto(URL0); await a.waitForSelector("#helper:not([hidden])");
+    const a = page = await visit(); await a.goto(URL0); await has(a, "helpnote", /go to Claude/);
     await a.fill("#to", "Maya"); await a.fill("#body", "Meet me by the old oak.\n<b>shh</b>"); await a.fill("#pin", "4821");
     await a.click("#seal"); await a.waitForSelector("#signin[open]");
     if (shots) await a.screenshot({ path: shots + "/s1.png" });

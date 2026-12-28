@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Secret letters</title>
+<meta name="description" content="Write a private letter with photos, seal it with a PIN and give it to someone.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="letter-goes-here">
+<style>
+/*FONTS*/
+/*STYLE*/
+</style>
+<script>try{const m=localStorage.getItem("letters-mode");if(m)document.documentElement.dataset.mode=m}catch{}</script></head><body>
+<header><a href="#" id="home">Secret letters</a><div class="tools"><button type="button" class="quiet" id="getsite" hidden>Download website</button><button type="button" class="quiet" id="signb" hidden>Sign in</button><button type="button" class="quiet" id="gear">Settings</button></div></header>
+<dialog id="settings" aria-labelledby="seth"><h2 id="seth">Settings</h2>
+<h3 id="modeh">Appearance</h3><fieldset class="modes" aria-labelledby="modeh"><label><input type="radio" name="mode" id="mode-auto" value="">Automatic</label><label><input type="radio" name="mode" id="mode-light" value="light">Light</label><label><input type="radio" name="mode" id="mode-dark" value="dark">Dark</label></fieldset>
+<h3>Account</h3><p id="acct"></p><button type="button" id="accb" hidden>Sign in</button>
+<div id="adminbox" hidden><h3>Admin mode</h3><p>See and open every letter on this site without its PIN. It only works on the site owner's account, and turns off after an hour.</p>
+<form id="aform" autocomplete="off" class="pair"><input id="acode" type="password" autocomplete="off" aria-label="Admin passcode" placeholder="Admin passcode"><button id="ago">Turn on</button></form>
+<button type="button" id="aoff" hidden>Turn off admin mode</button><p class="msg" id="amsg" role="status"></p></div>
+<button type="button" class="main" id="setx">Done</button></dialog>
+<dialog id="signin" aria-labelledby="sih"><h2 id="sih">Sign in</h2><p id="siwhy" style="margin-top:8px">Your letters are saved to your account, so you can find them on any device.</p>
+<div id="ways"></div>
+<form id="eform"><p class="or" id="or">Or use your email</p><label for="email">Email</label><input id="email" type="email" autocomplete="email" required><label for="epass">Password</label><input id="epass" type="password" autocomplete="current-password" minlength="6" required>
+<button id="ein">Sign in</button><button type="button" id="enew">Create account</button><button type="button" id="eforgot">Forgot password</button></form>
+<p class="msg" id="simsg" role="status"></p><button type="button" class="main" id="six">Close</button></dialog>
+<div class="shell"><main>
+<p id="wait">Getting your stationery ready…</p>
+
+<section id="write" hidden><div class="top"><h1>Write a secret letter</h1><button type="button" class="quiet" id="new">New letter</button></div>
+<form id="wform" class="mail" autocomplete="off">
+<div class="paper" id="sheet">
+<div class="row"><label for="to">To</label><input id="to" maxlength="80"></div>
+<textarea id="body" aria-label="Your letter" maxlength="20000" placeholder="Write your letter here…"></textarea>
+<div class="row"><label for="from">From</label><input id="from" maxlength="80"></div>
+<div class="pics" id="pics"></div>
+<label class="pick" id="pickl">Add photos<input type="file" id="files" accept="image/*" multiple aria-label="Add photos"></label>
+</div>
+<div style="position:relative"><svg class="wax" viewBox="0 0 76 76" aria-hidden="true"><path fill="#c8102e" d="M38 2c8-3 14 4 21 7s15 6 15 15-1 12-1 18 2 14-5 20-13 5-19 9-14 4-21 1-11-7-17-12S2 47 3 38 0 22 7 16 18 11 24 7 31 4 38 2Z"/><circle cx="38" cy="38" r="24" fill="#a50b24"/><circle cx="38" cy="32" r="7" fill="#ffd3dc"/><path fill="#ffd3dc" d="M35 35h6l4 17H31Z"/></svg>
+<div class="pocket">
+<div id="sealbox"><label for="pin">Set a PIN or password</label>
+<div class="pair"><input id="pin" type="password" autocomplete="new-password" maxlength="64"><button type="button" class="quiet" id="eye" aria-pressed="false">Show</button></div>
+<p id="pinnote"></p>
+<button class="main" id="seal">Seal letter</button></div>
+<div id="done" hidden><h2 tabindex="-1" id="doneh">Your letter is sealed</h2>
+<div id="linkbox"><label for="link">Link to give them</label><div class="pair"><input id="link" readonly><button type="button" id="copy">Copy link</button></div></div>
+<button type="button" class="main" id="getfile">Download letter file</button>
+<p id="donenote"></p>
+<button type="button" class="line main" id="again">Write another letter</button></div>
+<div class="msg" id="wmsg" role="status"></div>
+</div></div></form></section>
+
+<section id="read" hidden>
+<div id="locked"><h1 class="center">You've got a secret letter</h1><div class="shut">
+<svg viewBox="0 0 560 300" aria-hidden="true"><path style="fill:var(--envelope)" d="M0 0h560v300H0z"/><path style="fill:var(--flap)" d="M0 0h560L300 176q-20 14-40 0Z"/><g transform="translate(228 118) scale(1.37)"><path fill="#c8102e" d="M38 2c8-3 14 4 21 7s15 6 15 15-1 12-1 18 2 14-5 20-13 5-19 9-14 4-21 1-11-7-17-12S2 47 3 38 0 22 7 16 18 11 24 7 31 4 38 2Z"/><circle cx="38" cy="38" r="24" fill="#a50b24"/><circle cx="38" cy="32" r="7" fill="#ffd3dc"/><path fill="#ffd3dc" d="M35 35h6l4 17H31Z"/></g></svg>
+<form id="rform" autocomplete="off"><label for="rpin">Enter the PIN or password</label><input id="rpin" type="password" autocomplete="off" maxlength="64"><button class="main" id="openb">Open letter</button><div class="msg" id="rmsg" role="alert"></div></form></div></div>
+<button type="button" class="quiet back" id="back" hidden>Back to your letters</button>
+<article id="opened" class="paper" tabindex="-1" hidden><p class="signed" id="oto"></p><div class="words" id="obody"></div><p class="signed" id="ofrom"></p><div class="photos" id="opics"></div></article>
+</section>
+
+<section id="info" hidden><h1 id="ih"></h1><p id="ip"></p></section>
+</main>
+<aside id="helper" aria-label="Letter helper" hidden><h2>Letter helper</h2>
+<div id="log" role="log"><p>Tell me who it's for, what to say, the PIN and any picture. I'll fill it all in while you watch.</p></div>
+<div class="egs" id="egs"><button type="button"></button><button type="button"></button></div>
+<div id="hacts"><button type="button" id="stop" hidden>Stop</button><button type="button" id="undo" hidden>Put my old draft back</button></div>
+<form id="hform"><textarea id="ask" rows="1" maxlength="4000" aria-label="Ask the helper" placeholder="Make me a letter that…"></textarea><button id="send">Send</button></form>
+<small id="helpnote"></small></aside></div>
+<section class="saved on-dark" id="saved" hidden><div class="in"><h2>Your secret letters</h2><p id="none"></p><button type="button" class="line" id="listsign" hidden>Sign in</button><ul id="list"></ul><p class="msg" id="smsg" role="status"></p><div id="all" hidden><h2>Everyone's letters</h2><p id="anone">No letters yet.</p><ul id="alist"></ul></div></div></section>
+<div id="mouse" aria-hidden="true" hidden><svg viewBox="0 0 30 36"><path d="M2 2v26l7-6 5 12 6-3-5-11h10Z" fill="#5c0f28" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg><span></span></div>
+<script type="module">
+/*APP*/
+</script></body></html>
