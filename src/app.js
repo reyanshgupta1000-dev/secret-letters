@@ -436,25 +436,55 @@ const say=(t,you)=>{const p=document.createElement("p");p.textContent=t;if(you)p
 const wait=(ms,sig)=>new Promise((ok,no)=>{if(sig.aborted)return no({code:"cancelled"});const t=setTimeout(()=>{sig.removeEventListener("abort",stop);ok()},ms),stop=()=>{clearTimeout(t);no({code:"cancelled"})};sig.addEventListener("abort",stop,{once:true})});
 const label=t=>{$("mouse").lastElementChild.textContent=t};
 let held=null;const hold=el=>{held?.classList.remove("held");held=el;el?.classList.add("held")};
+const frame=sig=>new Promise((ok,no)=>{if(sig.aborted)no({code:"cancelled"});else requestAnimationFrame(ok)});
+const spot=el=>{const b=el.getBoundingClientRect();return[b.left+Math.min(b.width*.5,160),b.top+(el.tagName==="TEXTAREA"?b.height*.7:Math.min(b.height*.5,60))]};
+const place=(x,y)=>{$("mouse").style.transform=`translate(${x}px,${y}px)`};
 async function point(el,text,sig){
-  label(text);hold(null);
+  label(text);hold(null);$("keys").hidden=true;
   el.scrollIntoView({block:"center",behavior:calm.matches?"auto":"smooth"});
-  let y=NaN;for(let i=0;i<25;i++){const n=el.getBoundingClientRect().top;if(n===y)break;y=n;await wait(60,sig)}
-  const b=el.getBoundingClientRect(),x=b.left+Math.min(b.width*.5,160),h=Math.min(b.height*.5,60);
-  $("mouse").classList.toggle("left",x>innerWidth-240);
-  // like a hand: longer moves take longer, with a short pause before the click
-  const at=$("mouse").getBoundingClientRect(),ms=Math.round(Math.min(1700,700+Math.hypot(x-at.left,b.top+h-at.top)*.95));
-  $("mouse").style.transition=calm.matches?"none":"";$("mouse").style.transitionDuration=calm.matches?"":ms+"ms";
-  $("mouse").style.transform=`translate(${x}px,${b.top+h}px)`;
-  await wait(calm.matches?150:ms+260,sig);
-  $("mouse").classList.add("press");await wait(190,sig);$("mouse").classList.remove("press");hold(el);await wait(330,sig);
+  if(calm.matches){place(...spot(el));await wait(150,sig)}
+  else{
+    // one smooth curve, like a hand: a gentle start and stop, following the target while the page scrolls
+    const at=$("mouse").getBoundingClientRect(),[x0,y0]=[at.left,at.top],[x1,y1]=spot(el),far=Math.hypot(x1-x0,y1-y0);
+    const ms=Math.min(1900,950+far*.95),bend=Math.min(70,far*.12)*(x1<x0?-1:1),began=performance.now();
+    for(let t=0;t<1;){
+      t=Math.min(1,(await frame(sig)-began)/ms);if(t<0)t=0;
+      const e=t*t*t*(t*(t*6-15)+10),arc=Math.sin(Math.PI*e)*bend,[x,y]=spot(el),d=Math.hypot(x-x0,y-y0)||1;
+      place(x0+(x-x0)*e+(y-y0)/d*arc,y0+(y-y0)*e-(x-x0)/d*arc);
+      $("mouse").classList.toggle("left",x0+(x-x0)*e>innerWidth-240);
+    }
+    await wait(280,sig);place(...spot(el));
+  }
+  $("mouse").classList.add("press");await wait(200,sig);$("mouse").classList.remove("press");hold(el);await wait(360,sig);
+}
+// a small keyboard by the field, whose keys go down as the helper types
+const ROWS=["qwertyuiop","asdfghjkl","zxcvbnm"," "];
+$("keys").append(...ROWS.map(r=>{const d=document.createElement("div");d.append(...[...r].map(k=>{const i=document.createElement("i");i.dataset.k=k;i.textContent=k;return i}));return d}));
+function showKeys(el){
+  const k=$("keys"),b=el.getBoundingClientRect();k.hidden=false;
+  const dock=$("helper").getBoundingClientRect(),floor=getComputedStyle($("helper")).position==="fixed"?dock.top:innerHeight,h=k.offsetHeight,w=k.offsetWidth;
+  const top=b.bottom+12+h<floor?b.bottom+12:Math.max(8,b.top-h-12);
+  k.style.transform=`translate(${Math.max(8,Math.min(innerWidth-w-8,b.left+b.width/2-w/2))}px,${top}px)`;
+}
+function press(c,secret){
+  for(const i of $("keys").querySelectorAll(".down"))i.classList.remove("down");
+  if(c===undefined)return;
+  c=c.toLowerCase();const letters=ROWS.join("").trim(); // the PIN's own keys are never shown
+  if(secret||!ROWS.some(r=>r.includes(c)))c=letters[Math.floor(Math.random()*letters.length)];
+  $("keys").querySelector(`[data-k="${c}"]`).classList.add("down");
 }
 async function type(el,text,sig){
   const c=[...text];el.value="";
   if(calm.matches){el.value=text;return}
-  const step=Math.max(1,Math.ceil(c.length/200));
-  for(let i=0;i<c.length;i+=step){el.value+=c.slice(i,i+step).join("");el.scrollTop=el.scrollHeight;await wait((/[.!?,]/.test(c[i])?150:38)+Math.random()*50,sig)}
-  await wait(450,sig);
+  const step=Math.max(1,Math.ceil(c.length/180));
+  $("mouse").classList.add("typing");showKeys(el);
+  try{
+    for(let i=0;i<c.length;i+=step){
+      el.value+=c.slice(i,i+step).join("");el.scrollTop=el.scrollHeight;press(c[i],el.type==="password");
+      const ms=(/[.!?,]/.test(c[i])?190:52)+Math.random()*60;await wait(ms*.65,sig);press();await wait(ms*.35,sig);
+    }
+    await wait(500,sig);
+  }finally{$("mouse").classList.remove("typing");$("keys").hidden=true}
 }
 async function draw(what,sig){
   const {text}=ai?await askClaude({kind:"draw",what},sig):{text:'<svg viewBox="0 0 800 600">'+DRAWINGS[what]+"</svg>"};
@@ -548,7 +578,7 @@ $("hform").onsubmit=async e=>{
     const free=smart();let queue=Promise.resolve(); // the free service makes one picture at a time
     const drawings=wants.map(w=>{const d=free?(queue=queue.catch(()=>{}).then(()=>paint(w,sig))):draw(w,sig);d.catch(()=>{});return d});
     if(free&&wants.length)say(wants.length===1?"I'm making the picture. It can take a minute.":"I'm making the pictures. Each one can take a minute.");
-    $("mouse").style.transition="none";$("mouse").style.transform=`translate(${innerWidth/2}px,${innerHeight-60}px)`;$("mouse").hidden=false;$("mouse").getBoundingClientRect();
+    $("mouse").style.transform=`translate(${innerWidth/2}px,${innerHeight-60}px)`;$("mouse").hidden=false;$("mouse").getBoundingClientRect();
     if(plan.new){await point($("new"),"New letter",sig);fresh();await wait(300,sig)}
     else if(!$("done").hidden){await point($("again"),"Opening a copy",sig);reopen();await wait(300,sig)}
     for(const [k,t,v] of fields){await point($(k),t,sig);await type($(k),v,sig)}

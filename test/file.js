@@ -58,10 +58,11 @@ async function whole(start, tag) {
 
   await a.click("#gear"); await a.uncheck("#smart"); await a.click("#setx"); // the helper without AI
   await a.click('nav a[data-view="write"]'); await a.fill("#ask", "make me a message with a passcode of 1234 and a image of a heart and says i miss you, with the hint first four numbers"); const began = Date.now(); await a.click("#send");
+  await a.waitForFunction(() => !document.querySelector("#keys").hidden && document.querySelector("#keys .down")); ok(tag + ": a keyboard shows it typing", true); if (shots) await a.screenshot({ path: `${shots}/${tag}8.png` });
   await a.waitForFunction(() => /^Drawing/.test(document.querySelector("#mouse span").textContent)); if (shots) { await a.waitForTimeout(700); await a.screenshot({ path: `${shots}/${tag}3.png` }); }
   await a.waitForFunction(() => /^Locked/.test(document.querySelector("#log").lastElementChild.textContent), null, { timeout: 30000 });
   const took = Date.now() - began; console.log("helper took", took);
-  const [byHelper] = await grab(a, a.locator("#getfile"), tag + "-helper.html"), h = await visit(); await h.goto(byHelper); ok(tag + ": the helper leaves the hint, at a human pace", (await h.innerText("#rhint span")) === "first four numbers" && took > 9000 && took < 30000); await h.fill("#rpin", "1234"); await h.click("#openb"); await h.waitForSelector("#read:not([hidden])");
+  const [byHelper] = await grab(a, a.locator("#getfile"), tag + "-helper.html"), h = await visit(); await h.goto(byHelper); ok(tag + ": the helper leaves the hint, at a human pace", (await h.innerText("#rhint span")) === "first four numbers" && took > 12000 && took < 40000); await h.fill("#rpin", "1234"); await h.click("#openb"); await h.waitForSelector("#read:not([hidden])");
   ok(tag + ": the helper's letter has its words and picture", (await h.innerText("#obody")) === "I miss you." && (await h.locator("#opics img").count()) === 1); if (shots) await h.screenshot({ path: `${shots}/${tag}4.png` });
 
   const SITE = "https://reyanshgupta1000-dev.github.io/secret-letters/", here = (l) => l.replace(SITE, start);
