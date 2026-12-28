@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function admin() { return get(/databases/$(db)/documents/config/admin).data; }
+    function isOwner() {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == admin().email.lower();
+    }
+    // Admin mode lasts an hour after the right passcode was given.
+    function adminOn() {
+      return isOwner() && get(/databases/$(db)/documents/adminSessions/$(request.auth.uid)).data.at
+        > request.time - duration.value(1, 'h');
+    }
+    function writing(id) {
+      return signedIn() && getAfter(/databases/$(db)/documents/keys/$(id)).data.by == request.auth.uid;
+    }
+    function wrote(id) {
+      return signedIn() && get(/databases/$(db)/documents/keys/$(id)).data.by == request.auth.uid;
+    }
+
+    // Locked letters. Anyone with the link can fetch one, but nobody can list them.
+    match /letters/{id} {
+      allow get: if true;
+      allow create: if id.matches('^[0-9a-f]{32}$') && writing(id)
+        && request.resource.data.keys().hasOnly(['v', 'salt', 'iv', 'parts'])
+        && request.resource.data.parts is int && request.resource.data.parts <= 20;
+      allow delete: if wrote(id);
+      match /parts/{part} {
+        allow get: if true;
+        allow create: if part.matches('^p1?[0-9]$') && writing(id)
+          && request.resource.data.keys().hasOnly(['d'])
+          && request.resource.data.d is bytes && request.resource.data.d.size() <= 700000;
+        allow delete: if wrote(id);
+      }
+    }
+
+    // The key to each letter: for its writer, and for the owner in admin mode.
+    match /keys/{id} {
+      allow read: if signedIn() && (resource.data.by == request.auth.uid || adminOn());
+      allow create: if signedIn() && id.matches('^[0-9a-f]{32}$')
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['by', 'byName', 'code', 'key', 'parts', 'to', 'photos', 'at'])
+        && request.resource.data.to.size() <= 80 && request.resource.data.byName.size() <= 200
+        && request.resource.data.code.size() == 26 && request.resource.data.key.size() == 44;
+      allow delete: if signedIn() && resource.data.by == request.auth.uid;
+    }
+
+    // Holds the owner's email and passcode. Only editable in the Firebase console.
+    match /config/{doc} { allow read, write: if false; }
+    match /adminSessions/{uid} {
+      allow create, update: if isOwner() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['passcode', 'at'])
+        && request.resource.data.at == request.time
+        && request.resource.data.passcode == string(admin().passcode);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Counts helper requests: at most 20 a day for each person.
+    match /usage/{id} {
+      allow get: if signedIn() && id.matches(request.auth.uid + '_[0-9-]{10}');
+      allow create: if signedIn() && id.matches(request.auth.uid + '_[0-9-]{10}')
+        && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1;
+      allow update: if signedIn() && id.matches(request.auth.uid + '_[0-9-]{10}')
+        && request.resource.data.keys().hasOnly(['n'])
+        && request.resource.data.n == resource.data.n + 1 && request.resource.data.n <= 20;
+    }
+  }
+}
