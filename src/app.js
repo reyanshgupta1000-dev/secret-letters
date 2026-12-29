@@ -223,8 +223,8 @@ function drawWay(){
   const open=$("openlink").checked,link=!!lastLink();
   $("copylink").hidden=$("nopin").hidden=!link;$("share").hidden=link?!navigator.share:!canShareFiles();$("linkrow").hidden=$("copylink").hidden&&$("share").hidden;
   $("getfile").classList.toggle("soft",link);
-  $("pinnote").textContent="At least 4 characters. Remember it, because the PIN itself isn't saved. "+(file?"A longer password is much harder to guess.":"This site's owner can also open letters.");
-  $("hintnote").textContent=file?"They see it before they open the letter.":"They see it when they open the letter from your link.";
+  $("pinnote").textContent="The PIN or password needs at least 4 characters. Remember it, because the PIN itself isn't saved. "+(file?"A longer password is much harder to guess.":"This site's owner can also open letters.");
+  $("hintnote").textContent=file?"The hint shows on the page where they type the PIN or password.":"The hint shows on the page where they type the PIN or password, if they use your link.";
   $("donenote").textContent=file?link?(open?"The link opens the letter by itself, so anyone who gets the link can read it.":"The locked letter is inside the link, which asks for the PIN. Tell them the PIN separately.")+" It works on phones and computers. You can't take a link back once you've sent it.":"This letter is too big for a link, because it has photos or lots of words. Send them the file, for example by email, and tell them the PIN separately. They open it in Chrome on a computer and don't need an account.":(open?"The link opens the letter by itself, so anyone who gets the link can read it. ":"The link fills in the secret word and asks for the PIN. Tell them the PIN separately. ")+"Without the link, they press Open letter on this website and type the secret word and the PIN. Capitals, spaces and punctuation don't matter in the word.";
 }
 $("openlink").onchange=()=>drawWay();
@@ -366,7 +366,7 @@ $("rform").onsubmit=async e=>{
     else{const p=await placeOf(plainWord(code),pin);o=await load(p.id,async()=>p.key,online)}
     if(mine!==seen)return;
     clearLetter();$("back").textContent="Write your own letter";$("back").dataset.to="write";reveal(o);
-  }catch(e){if(mine===seen){say(e?.say||(e?.code==="full"?"The site has reached its limit for today. Try again tomorrow.":"The letter couldn't be loaded. Check your connection and try again."));if(e?.pin)$("rpin").select()}}
+  }catch(e){if(mine===seen){say((e?.pin&&!$("rhint").hidden?"That's not it. Try the hint, then guess again.":e?.say)||(e?.code==="full"?"The site has reached its limit for today. Try again tomorrow.":"The letter couldn't be loaded. Check your connection and try again."));if(e?.pin)$("rpin").select()}}
   finally{$("openb").disabled=false}
 };
 
